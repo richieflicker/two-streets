@@ -306,6 +306,7 @@ summary{cursor:pointer;font-weight:700}
 #talk input{flex:1;min-width:0;font:inherit;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}#say{display:flex;gap:6px;margin-top:8px}#log p{margin:2px 0}
 .give{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:6px}
 .sys{border:1px solid;border-radius:14px;padding:10px;margin-top:8px}.sys p{margin:4px 0 8px!important}
+.row2{display:flex;justify-content:space-between;gap:10px;padding:4px 0}#lobby h3{margin-top:12px}.wide{width:100%;margin-top:8px}
 #life{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin-top:8px}#life p{margin:4px 0;color:var(--mute)}#life input{font:inherit;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);max-width:100%}
 #shop{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin-top:8px}#shop p{margin:4px 0 8px;color:var(--mute)}
 #shop dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0 0 8px;font-size:13px}#shop dt{color:var(--mute)}#shop dd{margin:0}
@@ -436,7 +437,7 @@ const friendNear=m=>others().some(p=>!p.dead&&Math.hypot(p.x-m.x,p.y-m.y)<120);
 let hurt=0;
 function collide(m){const me=m.me;if(!m.job||!playing(m)||performance.now()<hurt)return;
  if(!carts().some(c=>Math.abs(c.x-m.x)<24&&Math.abs(c.y-m.y)<14))return;
- const shield=friendNear(m),dmg=Math.ceil((shield?6:12)/(me.helmet?2:1));if(!me.s)me.heal=(me.heal||0)+Math.ceil(dmg/2);hurt=performance.now()+1500;target=null;me.hp=Math.max(0,me.hp-dmg);
+ const shield=friendNear(m),dmg=Math.ceil((shield?6:12)/(me.helmet?2:1));if(!me.s)me.heal=(me.heal||0)+Math.ceil(dmg/2);hurt=performance.now()+1500;target=null;me.hits=(me.hits||0)+1;me.hp=Math.max(0,me.hp-dmg);
  const dropped=m.job.step%2===1&&!me.helmet;if(dropped)m.job.step--;
  me.last=`A cart hit you: -${dmg} health${shield?' (your friend pulled you clear)':''}${dropped?', and you dropped your load':''}.`;
  if(!me.hp){me.dead='runaway cart';m.job=null}}
@@ -454,7 +455,7 @@ function leg(m){const j=m.job,s=m.me.s,carry=j.step%2===1;
  return{x:null,label:`🧹 Sweep (${j.step} of 4)`}}
 function advance(m){const j=m.job,me=m.me;j.step++;
  if(j.step%2===0&&j.type!=='sweep'&&friendNear(m)){m.cash+=20;me.last='Carried together: +₹20.'}
- if(j.type==='fire'&&j.step%2===0){me.fire={d:m.day,n:(me.fire?.d===m.day?me.fire.n:0)+1};me.last='Bucket delivered.';const f=blaze(m,m.day);if(f.n>=f.need){me.last='The fire is out!';m.job=null;say('The fire is out! 🎉')}return}
+ if(j.type==='fire'&&j.step%2===0){me.buckets=(me.buckets||0)+1;me.fire={d:m.day,n:(me.fire?.d===m.day?me.fire.n:0)+1};me.last='Bucket delivered.';const f=blaze(m,m.day);if(f.n>=f.need){me.last='The fire is out!';m.job=null;say('The fire is out! 🎉')}return}
  if(j.type==='work'&&j.step===6){const pay=Math.round((me.s?220:200)*evOf(m.day)[me.s?3:4]);me.worked=true;const tax=me.s?0:Math.min(20,pay);m.cash+=pay-tax;if(tax)me.put=(me.put||0)+tax;me.last=`Shift done. You earned ${rs(pay-tax)}${tax?` and put ${rs(tax)} in the commune fund`:''}.`;m.job=null}
  else if(j.type==='extra'&&j.step===2){m.cash+=90;me.last='Overtime crate delivered: +₹90.';m.job=null}
  else if(j.type==='water'&&j.step===2){me.water=true;me.hp=Math.min(100,me.hp+5);me.last='Clean water at home: +5 health.';m.job=null}
@@ -465,8 +466,29 @@ function working(m){if(!m.job)return;if(!playing(m)){m.job=null;return}const l=l
 function go(i,d){target={x:P[i].x,y:255};pending={i,d}}
 const set=(id,k,html)=>{const el=$(id);if(el.dataset.k!==k){el.dataset.k=k;el.innerHTML=html()}};
 const bar=(v,c)=>`<span class="track"><i style="width:${v}%;background:${c}"></i></span>`;
+function results(m,me){
+ // wait a moment so everyone's last numbers arrive, then freeze them
+ if(!m.final){if(Date.now()<m.start+DAY*SEASON+1500)return set('lobby','counting',()=>'<h3>Season over</h3><p>Counting…</p>');
+  m.final=[{n:me.n,s:me.s,sc:score({...me,cash:m.cash}),dead:!!me.dead,cash:Math.round(m.cash),giv:me.given||0,buk:me.buckets||0,hit:me.hits||0,d:me.days,id:me.id}]
+   ;m.votes={}}
+ // keep adding late numbers; players who leave stay on the board
+ for(const o of others())if(o.st===m.start&&o.id){const i=m.final.findIndex(p=>p.id===o.id);if(i<0)m.final.push(o);else m.final[i]=o}
+ m.final.sort((a,b)=>b.sc-a.sc);
+ if(m.vote!=null)m.votes[me.id]=m.vote;for(const o of others())if(o.st===m.start&&o.vote!=null)m.votes[o.id]=o.vote;
+ const f=m.final,count=v=>Object.values(m.votes).filter(x=>x===v).length;
+ set('lobby',JSON.stringify(['over',f.map(p=>[p.id,p.sc,p.cash,p.hit]),m.vote,m.votes]),()=>{
+  const avg=s=>{const a=f.filter(p=>p.s===s);return a.length?Math.round(a.reduce((t,p)=>t+p.sc,0)/a.length):'—'};
+  const awards=AWARDS.map(([title,k])=>{const top=Math.max(...f.map(p=>p[k]));return top>0?`<div class="row2"><b>${title}</b><span>${f.filter(p=>p[k]===top).map(p=>esc(p.n)).join(', ')}</span></div>`:''}).join('');
+  const rounds=[...(S.rounds||[]),{s:me.s,sc:score({...me,cash:m.cash})}];
+  return`<h3>Season over</h3>${f.map((p,i)=>`<div class="row"><b style="color:${p.s?R:L}">${['🥇','🥈','🥉'][i]||i+1}</b><span>${esc(p.n)}</span><em>${p.sc} pts${p.dead?' · did not survive':''}</em></div>`).join('')}
+  <p>Average points: Left ${avg(0)}, Right ${avg(1)}</p><h3>Awards</h3>${awards}
+  <h3>Your story</h3>${(me.story||[]).slice(-5).map(t=>`<p>${esc(t)}</p>`).join('')||'<p>A quiet season.</p>'}
+  ${rounds.length>1?`<h3>Your rounds</h3><p>${rounds.map((r,i)=>`Round ${i+1}, ${r.s?'Right':'Left'}: ${r.sc} pts`).join('<br>')}</p>`:''}
+  <h3>Where would you rather live?</h3><div class="pad">${['Left','Right','Not sure'].map((t,v)=>`<button data-vote="${v}" ${m.vote===v?'class="primary"':''}>${t} · ${count(v)}</button>`).join('')}</div>
+  <p>One game shows how your group played, not which system is better.</p>
+  <button class="primary big wide" data-swap>Round 2: play the ${me.s?'Left':'Right'} side</button><button class="big wide" data-again>New game, choose again</button>`})}
 function life(){
- const m=M();sync(m);inbox(m);social(m);working(m);collide(m);const me=m.me,now=Date.now(),o=others(),on=playing(m);
+ const m=M();sync(m);inbox(m);social(m);working(m);collide(m);story(m);const me=m.me,now=Date.now(),o=others(),on=playing(m);
  const lurk=peers.filter(p=>!p.sameTab&&p.kind!=='agent'&&!p.presence?.pl).length;
  if(pending&&near===pending.i){const{i,d}=pending;pending=null;act(i,d)}
  const roster=(me?[{n:me.n+' (you)',s:me.s,rd:me.ready,d:me.days,hp:me.hp,dead:!!me.dead,fam:me.fam,me:true,sc:score({...me,cash:m.cash})}]:[]).concat(o).sort((a,b)=>a.dead-b.dead||b.d-a.d||b.hp-a.hp);
@@ -474,8 +496,8 @@ function life(){
  set('roster',JSON.stringify([roster.map(p=>[p.n,p.s,p.rd,p.dead,p.d,p.hp,p.fam]),!!m.start,!!room,lurk,o.length,on,m.cash>=100,m.cash>=120,m.cash>=300,me?.shop,o.map(p=>p.offer?.to)]),()=>
   `<h3>${m.start?'Players':'Waiting room'} · ${roster.length}</h3>`+(roster.map(p=>`<div class="row"><b style="color:${p.s?R:L}">${p.s?'Right':'Left'}</b><span>${esc(p.n)}${p.fam?' · family of '+(p.fam+1):''}</span><em>${p.dead?'did not survive':m.start?`day ${p.d+1} · ${p.hp} health · ${p.sc} pts`:p.rd?'ready ✓':'choosing'}</em>${help(p)}</div>`).join('')||'<p>Nobody has joined yet.</p>')+(!room?'<p>Not connected to the game server. Reload the page.</p>':`<p>Connected. ${lurk?lurk+' here but not joined yet: ask them to enter a name and pick a side.':o.length?'':'No friend has connected yet.'}</p>`));
  if(!me)set('lobby','join',()=>`<h3>Join the market</h3><input id="nick" maxlength="12" placeholder="Your name" aria-label="Your name"><p>Pick your system. You can’t switch in this life.</p><div class="two"><button data-side="0" style="border-color:${L}"><b style="color:${L}">Left</b>Fixed food price, free clinic, safety net, free school</button><button data-side="1" style="border-color:${R}"><b style="color:${R}">Right</b>Higher pay, savings earn, insurance, family shop</button></div>`);
- else if(me.dead)set('lobby','dead'+me.days,()=>`<h3 style="color:var(--down)">You did not survive</h3><p>Days survived: ${me.days}. The last blow: ${me.dead}. Your system helped you ${me.helps} times, your friends ${me.friends||0} times. You helped others ${me.given||0} times.</p><button class="primary big" data-again>Start a new life</button>`);
- else if(m.over){m.final??=roster.map(p=>({n:p.n,s:p.s,sc:p.sc,dead:p.dead})).sort((a,b)=>b.sc-a.sc);set('lobby','over'+m.final.length,()=>{const avg=s=>{const a=m.final.filter(p=>p.s===s);return a.length?Math.round(a.reduce((t,p)=>t+p.sc,0)/a.length):'—'};return`<h3>Season over</h3>${m.final.map((p,i)=>`<div class="row"><b style="color:${p.s?R:L}">${['🥇','🥈','🥉'][i]||i+1}</b><span>${esc(p.n)}</span><em>${p.sc} pts${p.dead?' · did not survive':''}</em></div>`).join('')}<p>Average points: Left ${avg(0)}, Right ${avg(1)}. One game shows how your group played, not which system is better.</p><button class="primary big" data-again>Play again</button>`})}
+ else if(m.over)results(m,me);
+ else if(me.dead)set('lobby','dead'+me.days,()=>`<h3 style="color:var(--down)">You did not survive</h3><p>Days survived: ${me.days}. The last blow: ${me.dead}. Your system helped you ${me.helps} times, your friends ${me.friends||0} times. You helped others ${me.given||0} times.</p><p>The season is still running. You’ll see the results when it ends.</p><button class="big" data-again>Start a new life</button>`);
  else if(!m.start){const w=o.filter(p=>!p.dead);set('lobby',`wait${me.ready}${w.length}`,()=>`<h3>${me.ready?'You’re ready':'Joined. Ready?'}</h3><p>${w.length?'The game starts when everyone here is ready.':'Waiting for friends. It starts when they join and everyone is ready.'}</p><div class="two"><button class="primary big" data-ready>${me.ready?'Not ready':'I’m ready'}</button><button class="big" data-solo>Start without waiting</button></div>`)}
  else set('lobby','',()=>'');
  $('lobby').hidden=!$('lobby').innerHTML;
@@ -502,17 +524,19 @@ $('act').onclick=e=>{const b=e.target.closest('[data-do]'),d=b?.dataset.do,m=M()
  else if(d==='stop')m.job=null;
  else if(d==='extra')start('extra');
  else if(d==='helmet'&&me.s&&!me.helmet&&m.cash>=250){m.cash-=250;me.helmet=true;me.last='Helmet bought: half damage and you keep your load.'}
- else if(d==='hire'&&me.s&&!me.hired&&m.cash>=200&&fireAt(m.day)){m.cash-=200;me.hired=true;me.fire={d:m.day,n:(me.fire?.d===m.day?me.fire.n:0)+2};me.last='Your hired crew threw 2 buckets.'}
+ else if(d==='hire'&&me.s&&!me.hired&&m.cash>=200&&fireAt(m.day)){m.cash-=200;me.hired=true;me.buckets=(me.buckets||0)+2;me.fire={d:m.day,n:(me.fire?.d===m.day?me.fire.n:0)+2};me.last='Your hired crew threw 2 buckets.'}
  else if(d==='commune'&&!me.s&&!me.ate&&fund(m)>=meal(0,m.day)){me.took=(me.took||0)+meal(0,m.day);me.ate=true;me.helps++;me.hp=Math.min(100,me.hp+30);me.last='The commune fed you: +30 health.'}
  else if(d==='step'&&m.job){const l=leg(m);if(l.x===null){busy=performance.now()+600;advance(m)}else target={x:l.x,y:m.y}}
  else if(d==='eat')go(me.s?5:2,{eat:''});else if(d==='ins')go(4,{ins:''});
  else if(d==='fam'&&!me.fam&&m.cash>=500){m.cash-=500;me.fam=1;me.since=me.days;me.age=0;me.last='You have a partner now.'}
  else if(d==='kid'&&me.fam===1&&m.cash>=300){m.cash-=300;me.fam=2;me.last='Your child was born.'}};
 $('lobby').onclick=e=>{const b=e.target.closest('button');if(!b)return;const m=M();
- if(b.dataset.side!==undefined){m.me={s:+b.dataset.side,n:$('nick').value.trim()||'Player',ready:false,hp:80,days:0,helps:0,last:'',ate:false,worked:false,ins:false,fam:0,since:0,age:0,dead:''};m.cash=600;near=-2;target={x:P[m.me.s?5:2].x,y:300}}
+ if(b.dataset.side!==undefined)join(+b.dataset.side,$('nick').value.trim()||'Player');
  else if('ready'in b.dataset)m.me.ready=!m.me.ready;
  else if('solo'in b.dataset)begin(m);
- else if('again'in b.dataset){S.mk=fresh();near=-2;pending=null;room?.presence({pl:null}).catch(()=>{})}life()};
+ else if('again'in b.dataset)again(false);
+ else if('swap'in b.dataset)again(true);
+ else if(b.dataset.vote)m.vote=+b.dataset.vote;life()};
 const uid=()=>Math.random().toString(36).slice(2,9);
 function say(text){const m=M(),me=m.me;text=text.trim().slice(0,60);if(!me||!text)return;me.id??=uid();me.msg={k:uid(),text,at:Date.now()};log(m,me.n,text);sent=0}
 function log(m,n,text){m.log=[...(m.log||[]),{n,text}].slice(-6)}
@@ -527,18 +551,25 @@ function inbox(m){const me=m.me;if(!me)return;m.seen??={};
 function offer(to){const m=M(),me=m.me;if(!playing(m)||me.shop||m.cash<300)return;const p=others().find(o=>o.id===to);if(!p)return;me.offer={k:uid(),to};say(`${p.n}, open a shop with me?`)}
 function accept(from){const m=M(),me=m.me,p=others().find(o=>o.id===from);if(!playing(m)||me.shop||m.cash<300||p?.offer?.to!==me.id)return;m.cash-=300;me.shop=p.n;me.founder=false;me.s0=p.s;me.deal={k:p.offer.k,to:p.id};say('Deal! Our shop is open 🤝')}
 function five(to){const m=M(),me=m.me;if(!playing(m)||me.fived===m.day)return;me.fived=m.day;me.five={k:uid(),to};me.hp=Math.min(100,me.hp+5);say('🙌')}
+function story(m){const me=m.me;if(!me||!m.start||!me.last||me.last===me.told)return;me.told=me.last;
+ if(/sent you|fire|cart|commune|shop|partner|child|flood|clinic|high-fived|hungry|No water/i.test(me.last))me.story=[...(me.story||[]),`Day ${me.days+1}: ${me.last}`].slice(-8)}
+function join(s,name){const m=M();m.me={s,n:name,ready:false,hp:80,days:0,helps:0,last:'',ate:false,worked:false,ins:false,fam:0,since:0,age:0,dead:''};m.cash=600;near=-2;target={x:P[s?5:2].x,y:300}}
+function again(swap){const m=M(),me=m.me;if(me&&m.over){S.rounds=[...(S.rounds||[]),{s:me.s,sc:score({...me,cash:m.cash})}].slice(-4)}
+ S.mk=fresh();near=-2;pending=null;room?.presence({pl:null}).catch(()=>{});if(swap&&me)join(me.s?0:1,me.n)}
 function social(m){const me=m.me;if(!playing(m))return;
  for(const o of others()){
   if(!me.shop&&me.offer&&o.deal?.k===me.offer.k&&o.deal.to===me.id){m.cash=Math.max(0,m.cash-300);me.shop=o.n;me.founder=true;me.s0=me.s;me.offer=null;me.last=`${o.n} joined your shop.`}
   if(o.five?.to===me.id&&!m.seen[o.five.k]){m.seen[o.five.k]=1;me.hp=Math.min(100,me.hp+5);me.last=`${o.n} high-fived you: +5 health.`}}}
 const ref=v=>v&&typeof v==='object'?{k:String(v.k).slice(0,9),to:String(v.to).slice(0,9)}:null;
+const num=v=>Math.max(0,Math.min(1e6,Math.floor(+v)||0));
+const AWARDS=[['💰 Richest','cash'],['🤲 Most generous','giv'],['🚒 Firefighter','buk'],['🛒 Cart magnet','hit'],['🌱 Longest survivor','d']];
 const clean=o=>o&&typeof o==='object'&&Number.isFinite(o.x)&&Number.isFinite(o.y)?{x:Math.max(0,Math.min(WID,o.x)),y:Math.max(255,Math.min(345,o.y)),s:o.s?1:0,n:String(o.n||'Player').slice(0,12),hp:Math.max(0,Math.min(100,+o.hp||0)),d:Math.max(0,+o.d|0),dead:!!o.dead,rd:!!o.rd,st:Number.isFinite(o.st)?o.st:0,fam:o.fam===1||o.fam===2?o.fam:0,id:String(o.id||'').slice(0,9),
  msg:o.msg&&typeof o.msg.text==='string'?{k:String(o.msg.k).slice(0,9),text:o.msg.text.slice(0,60),at:+o.msg.at||0}:null,
- offer:ref(o.offer),deal:ref(o.deal),five:ref(o.five),put:Math.max(0,Math.min(1e4,+o.put|0)),took:Math.max(0,Math.min(1e4,+o.took|0)),fire:o.fire&&typeof o.fire==='object'?{d:o.fire.d|0,n:Math.max(0,Math.min(20,o.fire.n|0))}:null,sc:Math.max(0,Math.min(99999,+o.sc|0)),
+ offer:ref(o.offer),deal:ref(o.deal),five:ref(o.five),cash:num(o.cash),giv:num(o.giv),buk:num(o.buk),hit:num(o.hit),vote:[0,1,2].includes(o.vote)?o.vote:null,put:Math.max(0,Math.min(1e4,+o.put|0)),took:Math.max(0,Math.min(1e4,+o.took|0)),fire:o.fire&&typeof o.fire==='object'?{d:o.fire.d|0,n:Math.max(0,Math.min(20,o.fire.n|0))}:null,sc:Math.max(0,Math.min(99999,+o.sc|0)),
  gifts:Array.isArray(o.gifts)?o.gifts.slice(0,4).filter(f=>f&&typeof f==='object').map(f=>({k:String(f.k).slice(0,9),to:String(f.to),kind:String(f.kind)})):[]}:null;
 function who(){}
 (async()=>{try{room=await window.claude?.use?.('room');if(room){room.presence({here:1}).catch(()=>{});room.onPeers(c=>{peers=c.peers;who()},()=>{room=null;peers=[];who()});who()}}catch{room=null}})();
-function share(m){if(!room||!m.me||performance.now()-sent<100)return;sent=performance.now();const me=m.me;room.presence({pl:{x:Math.round(m.x),y:Math.round(m.y),s:me.s,n:me.n,hp:me.hp,d:me.days,dead:!!me.dead,rd:!!me.ready,st:m.start,fam:me.fam,id:me.id??=uid(),msg:me.msg,gifts:me.gifts,offer:me.offer,deal:me.deal,five:me.five,fire:me.fire,put:me.put||0,took:me.took||0,sc:score({...me,cash:m.cash})}}).catch(()=>{})}
+function share(m){if(!room||!m.me||performance.now()-sent<100)return;sent=performance.now();const me=m.me;room.presence({pl:{x:Math.round(m.x),y:Math.round(m.y),s:me.s,n:me.n,hp:me.hp,d:me.days,dead:!!me.dead,rd:!!me.ready,st:m.start,fam:me.fam,id:me.id??=uid(),msg:me.msg,gifts:me.gifts,offer:me.offer,deal:me.deal,five:me.five,fire:me.fire,put:me.put||0,took:me.took||0,cash:Math.round(m.cash),giv:me.given||0,buk:me.buckets||0,hit:me.hits||0,vote:m.vote,sc:score({...me,cash:m.cash})}}).catch(()=>{})}
 $('say').onsubmit=e=>{e.preventDefault();say($('msg').value);$('msg').value=''};
 $('talk').onclick=e=>{const b=e.target.closest('[data-say]');if(b)say(b.dataset.say)};
 $('roster').onclick=e=>{const b=e.target.closest('[data-give]');if(!b)return;const{to,give:k}=b.dataset;k==='offer'?offer(to):k==='accept'?accept(to):give(to,k)};
