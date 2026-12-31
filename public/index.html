@@ -358,13 +358,18 @@ const meal=(s,d)=>s?Math.round(120*evOf(d)[2]):120;
 function newDay(m){const d=dayNo(),me=m.me,e=evOf(d),s=me?.s;
  m.day=d;m.quota=[3,3,3,3];const h=hash(d*7+1)%21/100+.9,sup=e[2]>1.4?1.3:1;m.sup=sup;m.price=BASE.map(b=>Math.round(b*sup*h));m.news=e[0]+': '+e[1];
  if(!me||me.dead)return;
- me.days++;me.worked=me.ate=false;me.hp-=22;const say=[];
+ me.days++;me.worked=me.ate=false;me.hp-=22;me.ins0=me.ins;const say=[];
  if(e[0]==='Fever wave'){me.hp-=20;if(!s){me.hp+=15;me.helps++;say.push('Free clinic restored 15 health.')}else if(m.cash>=300){m.cash-=300;me.hp+=18;say.push('You paid ₹300 for quick private care: +18 health.')}else say.push('No money for a private clinic.')}
  if(e[0]==='Flood'){const loss=Math.round(m.cash*(s?(me.ins?0:.3):.15));m.cash-=loss;if(!s){me.helps++;say.push(`The public fund covered half. You lost ${rs(loss)}.`)}else if(me.ins){me.helps++;say.push('Your private insurance covered everything.')}else say.push(`Uninsured: you lost ${rs(loss)}.`);me.ins=false}
  if(s&&m.cash>=1500){const i=Math.min(300,Math.round(m.cash*.04));m.cash+=i;say.push(`Your savings earned ${rs(i)}.`)}
  if(!s&&me.hp<=35&&m.cash<120){me.hp+=30;me.helps++;say.push('The safety net gave you a free meal.')}
  family(me,m,say);
- if(me.shop){const base=me.s0?(me.founder?160:90):120,pay=Math.round(e[0]==='Flood'?0:e[0]==='Job cuts'?base/2:base);m.cash+=pay;say.push(pay?`Your shop with ${me.shop} paid ${rs(pay)}.`:'The flood shut your shop today.')}
+ if(me.shop){const n=e[0];let pay;
+  if(!me.s0){pay=n==='Flood'?60:n==='Job cuts'?90:n==='Boom'?150:120;if(n==='Flood'||n==='Job cuts')me.helps++;
+   say.push(`Co-op shop with ${me.shop}: ${rs(pay)} each${n==='Flood'?', the shared fund covered half':n==='Job cuts'?', the members kept it open':''}.`)}
+  else{const base=me.founder?160:90;pay=n==='Flood'?(me.ins0?base:0):n==='Job cuts'?base/2:n==='Boom'?base*1.5:base;
+   say.push(pay?`Private shop with ${me.shop}: your share ${rs(pay)}.`:'The flood shut the private shop today.')}
+  m.cash+=pay}
 me.hp=Math.min(100,me.hp);
  me.last=say.join(' ');
  if(me.hp<=0){me.hp=0;me.dead=e[0]}
@@ -416,7 +421,7 @@ function life(){
  const lurk=peers.filter(p=>!p.sameTab&&p.kind!=='agent'&&!p.presence?.pl).length;
  if(pending&&near===pending.i){const{i,d}=pending;pending=null;act(i,d)}
  const roster=(me?[{n:me.n+' (you)',s:me.s,rd:me.ready,d:me.days,hp:me.hp,dead:!!me.dead,fam:me.fam,me:true,sc:score({...me,cash:m.cash})}]:[]).concat(o).sort((a,b)=>a.dead-b.dead||b.d-a.d||b.hp-a.hp);
- const help=p=>on&&!p.me&&!p.dead&&p.id?`<div class="give"><button data-give="money" data-to="${esc(p.id)}" ${m.cash<100?'disabled':''}>Send ₹100</button><button data-give="meal" data-to="${esc(p.id)}" ${m.cash<120?'disabled':''}>Share a meal ₹120</button>${m.me.shop?'':p.offer?.to===m.me.id?`<button class="primary" data-give="accept" data-to="${esc(p.id)}" ${m.cash<300?'disabled':''}>Accept shop ₹300</button>`:`<button data-give="offer" data-to="${esc(p.id)}" ${m.cash<300?'disabled':''}>Open a shop together ₹300</button>`}</div>`:'';
+ const help=p=>on&&!p.me&&!p.dead&&p.id?`<div class="give"><button data-give="money" data-to="${esc(p.id)}" ${m.cash<100?'disabled':''}>Send ₹100</button><button data-give="meal" data-to="${esc(p.id)}" ${m.cash<120?'disabled':''}>Share a meal ₹120</button>${m.me.shop?'':p.offer?.to===m.me.id?`<button class="primary" data-give="accept" data-to="${esc(p.id)}" ${m.cash<300?'disabled':''}>Join ${p.s?'private shop':'co-op'} ₹300</button>`:`<button data-give="offer" data-to="${esc(p.id)}" ${m.cash<300?'disabled':''}>${m.me.s?'Start a private shop':'Start a co-op'} ₹300</button>`}</div>`:'';
  set('roster',JSON.stringify([roster.map(p=>[p.n,p.s,p.rd,p.dead,p.d,p.hp,p.fam]),!!m.start,!!room,lurk,o.length,on,m.cash>=100,m.cash>=120,m.cash>=300,me?.shop,o.map(p=>p.offer?.to)]),()=>
   `<h3>${m.start?'Players':'Waiting room'} · ${roster.length}</h3>`+(roster.map(p=>`<div class="row"><b style="color:${p.s?R:L}">${p.s?'Right':'Left'}</b><span>${esc(p.n)}${p.fam?' · family of '+(p.fam+1):''}</span><em>${p.dead?'did not survive':m.start?`day ${p.d+1} · ${p.hp} health · ${p.sc} pts`:p.rd?'ready ✓':'choosing'}</em>${help(p)}</div>`).join('')||'<p>Nobody has joined yet.</p>')+(!room?'<p>Not connected to the game server. Reload the page.</p>':`<p>Connected. ${lurk?lurk+' here but not joined yet: ask them to enter a name and pick a side.':o.length?'':'No friend has connected yet.'}</p>`));
  if(!me)set('lobby','join',()=>`<h3>Join the market</h3><input id="nick" maxlength="12" placeholder="Your name" aria-label="Your name"><p>Pick your system. You can’t switch in this life.</p><div class="two"><button data-side="0" style="border-color:${L}"><b style="color:${L}">Left</b>Fixed food price, free clinic, safety net, free school</button><button data-side="1" style="border-color:${R}"><b style="color:${R}">Right</b>Higher pay, savings earn, insurance, family shop</button></div>`);
@@ -436,7 +441,7 @@ function life(){
   (s?`<button data-do="ins" ${me.ins||m.cash<150?'disabled':''}>${me.ins?'Flood insured ✓':'Flood insurance ₹150'}</button>`:'')+
   (near1?`<button class="big" data-do="five" data-to="${esc(near1.id)}">🙌 High-five ${esc(near1.n)} · +5 health each</button>`:'')+
   (canFam?'<button class="big" data-do="fam">💍 Start a family · ₹500</button>':'')+(canKid?'<button class="big" data-do="kid">👶 Have a child · ₹300</button>':'')+
-  `<p>${me.last||m.news||'Tap Work, then Eat. Your character walks there.'}</p><p>${me.shop?`🏪 Shop with ${esc(me.shop)}: ${me.s0?'founder earns ₹160, partner ₹90':'₹120 each'} a day.`:'Open a shop with a friend for daily income. The founder’s side sets the split.'} Walk up to a friend to high-five.</p>`+(!me.fam&&!canFam?'<p>A family unlocks on day 3 with ₹500.</p>':''));
+  `<p>${me.last||m.news||'Tap Work, then Eat. Your character walks there.'}</p><p>${me.shop?`🏪 Shop with ${esc(me.shop)}: ${me.s0?'founder ₹160, partner ₹90, more in a boom, nothing in a flood unless insured':'₹120 each, more in a boom, shared fund in a flood'}.`:(me.s?'Start a private shop: you take the bigger share and the bigger risk.':'Start a co-op shop: equal shares and shared risk.')} Walk up to a friend to high-five.</p>`+(!me.fam&&!canFam?'<p>A family unlocks on day 3 with ₹500.</p>':''));
 }
 const esc=v=>String(v).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 $('act').onclick=e=>{const b=e.target.closest('[data-do]'),d=b?.dataset.do,m=M(),me=m.me;if(!d||!playing(m))return;
@@ -539,6 +544,7 @@ function draw(t,dt){
  walkers.push([m.y,()=>{if(me?.dead){box(m.x-11,m.y-30,22,30,'#8d93a8',11);text('RIP',m.x,m.y-13,'#222',9);return}person(m.x,m.y,me?me.s?R:L:'#e8413c',step*1.3,face,moving,1.2,1);text(me?me.n+' (you)':'YOU',m.x,m.y-76,'#fff',10);if(me){box(m.x-16,m.y-72,32,4,'#0008',2);box(m.x-16,m.y-72,.32*me.hp,4,me.hp>35?'#6fdc8c':'#ff7a6b',2)}}]);
  for(const p of peers){const o=p.sameTab?null:clean(p.presence?.pl);if(o)walkers.push([o.y,()=>{if(o.dead){box(o.x-11,o.y-30,22,30,'#8d93a8',11);text('RIP '+o.n,o.x,o.y-34,'#fff',9);return}person(o.x,o.y,o.s?R:L,t/180,1,0,1.1,1);text(o.n,o.x,o.y-72,o.s?R:L,10);box(o.x-16,o.y-68,.32*o.hp,4,o.hp>35?'#6fdc8c':'#ff7a6b',2)}])}
  walkers.sort((a,b)=>a[0]-b[0]).forEach(w=>w[1]());
+ if(me?.shop){const x=me.s0?940:555,c=me.s0?R:L;box(x-52,192,104,44,'#f2e4c6',6);for(let k=0;k<6;k++)box(x-52+k*17.4,184,17.4,12,k%2?c:'#fff6e4',4);text(me.s0?'Private shop':'Co-op shop',x,212,'#141a30',11);text(`${me.n} + ${me.shop}`.slice(0,22),x,227,'#141a30',9)}
  // speech bubbles and the new-day banner
  const bubble=(x,y,q)=>{if(!q||Date.now()-q.at>6000)return;g.font="700 11px 'DM Sans',system-ui";const w=g.measureText(q.text).width+16;box(x-w/2,y-104,w,21,'#fff',10);text(q.text,x,y-90,'#141a30')};
  if(me)bubble(m.x,m.y,me.msg);for(const o of others())bubble(o.x,o.y,o.msg);
