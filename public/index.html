@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="/room.js"></script>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Two streets, two worlds</title>
+<meta name="claude:search" content="A tycoon-style survival game with two fictional tiffin shops in parallel worlds, one traditionalist and one progressive. Pick a side or watch, then handle random famines, floods, cyclones, price hikes and strikes across twelve months, with animated streets, power cards and a final score.">
+<style>
+:root{--bg:#10131f;--card:#1a1f31;--line:#2d3550;--ink:#f3f1ea;--mute:#9ba3bf;--r:#ffab3d;--m:#38d6b8;--up:#6fdc8c;--down:#ff7a6b;--gold:#ffd666;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 'DM Sans',system-ui,sans-serif}
+h1,h2,h3{font-family:'Fraunces',Georgia,serif;margin:0;text-wrap:balance}
+main{max-width:1080px;margin:auto;padding:12px}
+button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--gold)}button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}button:disabled{opacity:.4;cursor:default}
+.primary{background:var(--gold);color:#241c00;border-color:var(--gold);font-weight:700}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Fraunces:wght@700&display=swap" rel="stylesheet">
+</head>
+<body>
+<main>
+<style>
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}h1{font-size:22px}
+.ctl{display:flex;gap:6px}
+#track{display:flex;gap:3px;margin:10px 0}#track i{flex:1;height:8px;border-radius:4px;background:var(--line)}#track i.on{background:var(--mute)}#track i.now{background:var(--gold)}#track i.bad{background:var(--down)}
+.worlds{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:700px){.worlds{grid-template-columns:1fr}}
+.world{background:var(--card);border-radius:16px;overflow:hidden;border:2px solid var(--line);min-width:0}.world.you{border-color:var(--c)}
+.stage{position:relative}canvas{display:block;width:100%;aspect-ratio:2/1}
+.tag{position:absolute;top:8px;left:8px;background:#0b0e18cc;padding:3px 10px;border-radius:20px;font-weight:700;color:var(--c)}
+.cash{position:absolute;top:8px;right:8px;background:#0b0e18cc;padding:3px 10px;border-radius:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:8px 10px}
+.st{font-size:11px;color:var(--mute)}.st b{display:block;font-size:17px;color:var(--ink);font-variant-numeric:tabular-nums}.st em{font-style:normal;font-size:11px;margin-left:3px}
+.st u{display:block;height:5px;background:var(--line);border-radius:3px;overflow:hidden}.st u s{display:block;height:100%;background:var(--c);transition:width .6s}
+.say{padding:0 10px 10px;min-height:30px;font-style:italic;color:var(--mute)}
+</style>
+<header><h1>Two streets, two worlds</h1><div class="ctl"><button id="pause">Pause</button><button id="speed">Speed 1×</button><button id="new">New game</button></div></header>
+<div id="track"></div>
+<style>
+#panel{position:sticky;bottom:0;background:#141829f2;border:1px solid var(--line);border-radius:18px;padding:12px;margin-top:10px;z-index:2;max-height:70vh;overflow:auto}
+#panel h2{font-size:19px}#panel p{margin:2px 0 8px;color:var(--mute)}
+.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}.choices button{text-align:left}
+.choices strong{display:block}.fx{font-size:12px}.up{color:var(--up)}.down{color:var(--down)}
+.cards{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.cards button{font-size:12px;border-style:dashed}
+#timer{height:4px;background:var(--gold);border-radius:2px;margin-bottom:8px}
+#start{margin-top:10px}
+</style>
+<div class="worlds" id="worlds"></div>
+<section id="panel" aria-live="polite"></section>
+<style>
+#big{margin-top:16px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px}#big p{color:var(--mute);margin:4px 0 8px}
+.sl{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px 16px;margin:10px 0}.sl label{font-size:13px}.sl input{width:100%;accent-color:var(--gold)}
+#big table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}#big td,#big th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left}
+</style>
+<section id="big"><h2>Which system gives more, at 1 trillion people?</h2>
+<p>Each world has 1,000,000,000,000 people, the same 1 billion tiffin shops and the same ₹5,00,000 capital per shop. This is a toy model: the answer follows from the assumptions, so change them.</p>
+<div class="cards" id="presets"></div><div class="sl" id="sliders"></div><div id="out" aria-live="polite"></div></section>
+<style>#log{margin-top:14px;color:var(--mute);font-size:13px}#log div{border-bottom:1px solid var(--line);padding:5px 0}#log b{color:var(--ink)}</style>
+<section id="log"></section>
+</main>
+<script>
+const N=['Raghavan','Meera'],C=['#ffab3d','#38d6b8'],SUB=['Private traders, market prices, owner’s profit','Co-op supply, shared ownership, shared surplus'];
+// [title, story, step effects per owner: [cash,supply,morale,customers,reputation, line]]
+const SETUP=[
+['The idea','An empty plot and ₹5,00,000 each.',[0,0,0,0,30,'“I will build and own it.”'],[0,0,0,0,30,'“We will build and own it.”']],
+['Raising money','The same ₹1,00,000 for both.',[100000,0,0,0,0,'“A private investor backs me.”'],[100000,0,0,0,0,'“A public co-op bank backs us.”']],
+['Lease and licence','Same rent, same rules to open.',[-100000,0,0,0,3,'“Signed, and open for business.”'],[-100000,0,0,0,3,'“Signed in the members’ names.”']],
+['Suppliers','Rice, dal, vegetables, milk and gas.',[-60000,75,0,0,0,'“Best price wins the contract.”'],[-60000,75,0,0,0,'“Buy from the producers’ co-op.”']],
+['Kitchen','Stoves, grinders and counters go in.',[-110000,0,0,0,0,'“An investment in output.”'],[-110000,0,0,0,0,'“Tools that everyone shares.”']],
+['Hiring','Who cooks and who serves?',[-40000,0,70,0,0,'“Hire on merit, pay by results.”'],[-40000,0,70,0,0,'“Every worker gets a say.”']],
+['Opening day','Shutters up for the first time.',[-25000,0,0,102,24,'“Open for customers.”'],[-25000,0,0,102,24,'“Open for the community.”']]];
+// event: title, story, weather, hit [cash,supply,morale,cust,rep], damage multiplier [R,M], three choices [Rlabel, Mlabel, effects]
+const DECK=[
+['Famine','Harvests have failed across the district. Grain is scarce and people are hungry.','famine',[-40000,-25,-8,-25,0],[1,1],[
+['Open a free kanji line','Run a community kitchen',[-45000,0,8,12,18]],['Buy grain early from traders','Pool grain through co-ops',[-30000,22,0,4,0]],['Raise prices, protect cash','Ration and charge cost',[25000,0,-4,-14,-10]]]],
+['Drought','No rain for weeks. Water now comes by tanker.','drought',[-20000,-15,-4,-8,0],[1,1],[
+['Dig a borewell with neighbours','Harvest and recycle water',[-35000,18,3,0,6]],['Order private tankers','Share a co-op tanker',[-18000,12,0,0,0]],['Cut the menu','Serve less-water dishes',[0,4,0,-8,0]]]],
+['Cyclone','Winds tear through the coast road. The signboard is gone.','cyclone',[-45000,-20,-5,-20,0],[1,1],[
+['Hire a private repair firm','Volunteer rebuild day',[-20000,8,-3,12,6]],['Pay for proper repairs','Claim from the co-op fund',[-40000,15,4,10,3]],['Patch it and reopen','Open a tarpaulin stall',[-5000,0,-6,6,-4]]]],
+['Flood','The street is knee-deep and stock is floating.','flood',[-40000,-22,-5,-28,0],[1,1],[
+['Feed stranded families','Run a relief kitchen',[-35000,0,7,14,18]],['Deliver by nephews on bikes','Deliver with volunteers',[10000,0,-6,14,3]],['Shut and wait it out','Close and pay staff anyway',[-15000,6,9,-4,0]]]],
+['Earthquake tremor','Walls crack. The kitchen needs checking.','quake',[-35000,-8,-10,-15,0],[1,1],[
+['Hire a mason you trust','Get a certified safety audit',[-30000,0,10,8,5]],['Do a quick plaster job','Fix it with the staff',[-6000,0,-6,6,-6]],['Strengthen the whole shop','Rebuild to a safer design',[-70000,4,14,12,12]]]],
+['Price hike','Onion, gas and oil prices jump together.','price',[-35000,-6,-2,-6,0],[1,1],[
+['Raise prices by ₹5','Publish costs, raise prices',[35000,0,0,-12,-2]],['Absorb it for the regulars','Absorb it for the community',[-25000,0,0,10,8]],['Bargain with suppliers','Switch to seasonal co-op produce',[-5000,10,0,0,2]]]],
+['Staff union strike','Cooks form a line outside and ask for better terms.','strike',[-30000,0,-20,-18,-6],[1,1],[
+['Meet every demand','Accept the full staff charter',[-55000,0,28,8,8]],['Negotiate face to face','Open the books and phase it in',[-25000,0,20,6,6]],['Replace them with kin','Hire temporary staff',[-10000,0,-14,8,-14]]]],
+['Transport strike','Lorries stop. Nothing moves for a week.','strike',[-15000,-28,0,-10,0],[1,1],[
+['Pay a private carrier','Nearby farms send carts',[-18000,20,0,4,0]],['Use the stored dry stock','Run a short menu',[0,10,0,-6,0]],['Pay black-market rates','Back the strikers, wait',[-35000,22,-4,8,-5]]]],
+['Fever outbreak','People stay home and staff fall sick.','fever',[-30000,-8,-10,-30,0],[1,1],[
+['Start home delivery','Start contactless delivery',[-15000,0,0,20,4]],['Pay sick leave','Full paid sick leave',[-30000,0,20,0,8]],['Carry on as usual','Put it to a staff vote',[5000,0,-12,8,-10]]]],
+['Kitchen fire','A gas leak starts a blaze at night.','fire',[-60000,-10,-10,-12,-4],[1,1],[
+['Take private credit','Members raise a repair fund',[35000,5,4,0,3]],['Buy new safe equipment','Install co-op safety kit',[-40000,8,12,6,8]],['Borrow a neighbour’s stove','Cook in a shared kitchen',[-4000,0,-4,4,0]]]],
+['Heatwave','The road melts and lunch crowds vanish.','drought',[-12000,-6,-10,-16,0],[1,1],[
+['Free buttermilk at the door','Free water station for all',[-10000,0,3,16,10]],['Shift to early hours','Staff vote on new shifts',[0,0,8,6,0]],['Push the staff through it','Sell iced drinks',[18000,0,-10,6,-3]]]],
+['Festival rush','Orders triple for four days.','festival',[40000,-5,-6,10,0],[1,1],[
+['Everyone works double','Hire a women’s group to help',[45000,0,-10,6,-2]],['Pay a festival bonus','Share festival profits',[10000,0,16,8,6]],['Cap orders, keep quality','Pre-book to avoid chaos',[20000,6,4,2,8]]]],
+['Rival chain','A bright new outlet sells dosa for ₹29.','rival',[-10000,0,0,-26,0],[1,1],[
+['Open before sunrise','Launch a student combo',[10000,0,-6,18,0]],['Add online ordering','Tell each farmer’s story',[-15000,0,0,18,7]],['Trust the regulars','Boycott campaign online',[0,0,3,4,-6]]]],
+['Inspection','A food safety officer walks in.','none',[-10000,0,0,-4,-4],[1,1],[
+['Fix drains and keep records','Fix it and show customers',[-15000,0,3,6,12]],['Deep clean overnight','Staff clean-up drive',[-3000,0,-4,2,6]],['Argue about old habits','Argue about the rulebook',[0,0,0,-6,-10]]]]];
+const PERK={'Cyclone':['Private insurers move fast.','The members’ fund moves fast.'],
+'Flood':['His savings replace stock.','Shared reserves replace stock.'],
+'Kitchen fire':['Private credit covers part.','The shared fund covers part.'],
+'Price hike':['Tight cost control finds savings.','Pooled buying finds savings.'],
+'Famine':['Traders source grain for him.','Co-ops source grain for her.']};
+const CARDS=[['loan','Emergency loan: +₹1,00,000, repay ₹1,20,000'],['insure','Insurance: ₹25,000, halves this month’s damage'],['rally','Rally the street: morale +15, once']];
+
+// the breaking point: [button, what it means, effects]
+const BRK=[
+['Share profit with staff and street','He borrows a left-wing idea. Investors pull back.',[-40000,8,15,12,14],'“Sharing can pay too.”'],
+['Reward results and market prices','She borrows a right-wing idea. Some members object.',[-40000,8,15,12,14],'“Incentives can help us too.”']];
+function breakNow(pick){
+ const b=S.s.map((o,i)=>{if(o.shut)return false;if(i===S.you&&pick!=null)return !!pick;return Math.random()<(o.v[0]<150000||o.v[2]<45?.8:.45)});
+ S.s.forEach((o,i)=>{if(o.shut)return;const before=o.v.slice();
+  if(b[i]){apply(o,BRK[i][2]);o.say=BRK[i][3]}else{o.say='“This is who I am.”';if(b[1-i])apply(o,[0,0,8,0,8])}
+  if(b[0]&&b[1])apply(o,[30000,10,4,6,6]);
+  o.d=o.v.map((x,j)=>x-before[j])});
+ S.broke=b;
+ S.result=b[0]&&b[1]?'Both broke their rules. With nothing left to prove, they signed a shared supply pact.':b[0]?'Raghavan broke his rule. Meera held firm.':b[1]?'Meera broke her rule. Raghavan held firm.':'Neither moved. Both stayed exactly who they were.';
+ S.log.unshift(['The breaking point',b[0]?BRK[0][0]:'Held firm',b[1]?BRK[1][0]:'Held firm']);
+ S.phase='play';hitMonth();render();
+}
+const $=i=>document.getElementById(i),clamp=v=>Math.max(0,Math.min(100,Math.round(v)));
+const money=v=>(v<0?'−₹':'₹')+Math.abs(Math.round(v)).toLocaleString('en-IN');
+function fresh(you){const order=DECK.map((_,i)=>i).sort(()=>Math.random()-.5).slice(0,12);
+ return{you,street:false,move:'split',prev:['split','split'],news:'',m:0,order,phase:'intro',s:[0,1].map(()=>({v:[500000,0,0,0,0],d:[0,0,0,0,0],say:'“Let’s begin.”',loan:0,used:{},shut:false,ins:false})),log:[]}}
+let S=fresh(null),timer=0,limit=0,paused=false,speed=1,shake=0;
+function apply(o,e,mult=1){e.forEach((x,k)=>{if(typeof x!='number')return;const a=x*(x<0?mult:1);o.v[k]=k==0?o.v[0]+a:k==3?Math.max(0,Math.round(o.v[3]+a)):clamp(o.v[k]+a)})}
+const ev=()=>DECK[S.order[S.m-SETUP.length]];
+const inYear=()=>S.m>=SETUP.length&&S.m<SETUP.length+12;
+const score=o=>o.shut?0:Math.max(0,Math.round(o.v[0]/4000+o.v[1]+o.v[2]+o.v[3]/1.5+o.v[4]-o.loan/4000-(o.v[1]<20?60:0)));
+function hitMonth(){const e=ev();S.s.forEach((o,i)=>{o.before=o.v.slice();o.ins=false;if(!o.shut){apply(o,e[3],e[4][i]);if(PERK[e[0]])o.v[0]+=15000}});shake=e[2]=='quake'||e[2]=='cyclone'?60:25}
+function ai(i){const o=S.s[i];let best=0,bv=-1e9;ev()[5].forEach((c,k)=>{const t={v:o.v.slice()};apply(t,c[2]);const val=t.v[0]/(o.v[0]<120000?2000:5000)+t.v[1]+t.v[2]+t.v[3]/1.5+t.v[4]+Math.random()*30;if(val>bv){bv=val;best=k}});return best}
+const CRISIS=['famine','drought','strike','cyclone','flood'];
+function streetMove(){
+ const [a,b]=S.s;if(!S.street||a.shut||b.shut)return;
+ const mv=S.s.map((o,i)=>i===S.you?S.move:S.prev[1-i]==='grab'||o.v[1]<30?'grab':Math.random()<.35?'help':'split');
+ const crisis=CRISIS.includes(ev()[2]),pool=crisis?60:100;
+ let sh=[pool/2,pool/2];
+ if(mv[0]==='grab'&&mv[1]!=='grab')sh=[pool*.65,pool*.35];
+ if(mv[1]==='grab'&&mv[0]!=='grab')sh=[pool*.35,pool*.65];
+ S.s.forEach((o,i)=>{o.v[1]=clamp(o.v[1]+Math.round((sh[i]-40)/3));
+  if(mv[i]==='grab'){o.v[0]-=15000;o.v[4]=clamp(o.v[4]-(crisis?10:4))}
+  if(mv[i]==='help'){const j=1-i;o.v[1]=clamp(o.v[1]-6);S.s[j].v[1]=clamp(S.s[j].v[1]+10);o.v[4]=clamp(o.v[4]+5);o.v[2]=clamp(o.v[2]+3)}});
+ S.s.forEach((o,i)=>{const x=S.s[1-i];if(o.v[1]<20&&x.v[1]>=40){o.v[3]=Math.max(0,o.v[3]-6);x.v[3]+=6}});
+ S.news=`Street: Raghavan chose ${mv[0]}, Meera chose ${mv[1]}. ${crisis?'Only 60 units to share.':'100 units to share.'}`;
+ S.prev=mv;S.move='split';
+}
+function resolve(pick){
+ const e=ev(),names=[];
+ S.news='';streetMove();
+ S.s.forEach((o,i)=>{
+  if(o.shut){names[i]='Closed';return}
+  const k=i===S.you&&pick!=null?pick:ai(i),c=e[5][k];apply(o,c[2]);
+  o.v[1]=clamp(o.v[1]+4);o.v[3]+=4;
+  const sold=Math.min(o.v[3],o.v[1]*3);
+  if(sold<o.v[3]){o.v[3]=Math.round((o.v[3]+sold)/2);o.v[4]=clamp(o.v[4]-8)}
+  o.v[0]+=Math.round((sold-85)*600+(o.v[1]-60)*200+(o.v[2]-60)*150)+50000;
+  o.d=o.v.map((x,j)=>x-o.before[j]);o.say=names[i]=c[i];
+  if(o.v[0]<0){o.shut=true;o.say='The shutters came down. Cash ran out.'}
+ });
+ S.log.unshift([e[0],names[0],names[1]]);S.m++;
+ S.result='';
+ if(S.m===SETUP.length+12||S.s.every(o=>o.shut)){S.phase='end';S.m=SETUP.length+12}else if(S.m===SETUP.length+6&&!S.broke)S.phase='break';else hitMonth();
+ render();
+}
+function step(){
+ if(S.m<SETUP.length){const p=SETUP[S.m];S.s.forEach((o,i)=>{const b=o.v.slice(),e=p[2+i];apply(o,e.slice(0,5));o.d=o.v.map((x,j)=>x-b[j]);o.say=e[5]});S.m++;if(S.m===SETUP.length)hitMonth();render()}
+ else if(S.phase==='break')breakNow(null);
+ else if(S.phase!=='end')resolve(null);
+}
+function fx(e,mult=1){return ['₹','Supply','Staff','Crowd','Name'].map((n,k)=>{const x=Math.round(e[k]*(e[k]<0?mult:1));return x?`<span class="${x>0?'up':'down'}">${n} ${x>0?'+':'−'}${k?Math.abs(x):Math.abs(x/1000)+'k'}</span>`:''}).filter(Boolean).join(' · ')}
+function render(){
+ const L=SETUP.length;
+ $('track').innerHTML=Array.from({length:L+12},(_,i)=>`<i class="${i===S.m&&S.phase!='intro'?'now':i<S.m?'on':''}" title="${i<L?'Setup':'Month '+(i-L+1)}"></i>`).join('');
+ S.s.forEach((o,i)=>{
+  $('w'+i).classList.toggle('you',S.you===i);$('tag'+i).textContent=N[i]+(S.you===i?' · you':'');
+  $('cash'+i).textContent=money(o.v[0])+(o.loan?' · loan':'');
+  $('st'+i).innerHTML=['Supply','Staff','Customers','Reputation'].map((n,k)=>{const v=o.v[k+1],d=o.d[k+1];return`<div class="st">${n}<b>${v}${d?`<em class="${d>0?'up':'down'}">${d>0?'▲':'▼'}${Math.abs(d)}</em>`:''}</b><u><s style="width:${Math.min(100,k==2?v/1.6:v)}%"></s></u></div>`}).join('');
+  $('say'+i).textContent=o.say;
+ });
+ $('log').innerHTML=S.log.map(r=>`<div><b>${r[0]}</b> · Raghavan: ${r[1]} · Meera: ${r[2]}</div>`).join('');
+ const P=$('panel');timer=0;
+ if(S.phase=='intro')P.innerHTML=`<h2>Who do you want to run?</h2><div class="cards" style="margin:8px 0">${[[0,'Parallel worlds'],[1,'Same street: shared supply and customers']].map(m=>`<button data-mode="${m[0]}" style="${+S.street==m[0]?'border-style:solid;border-color:var(--gold)':''}">${m[1]}</button>`).join('')}</div><p>Build from an empty plot, then survive 12 months of famine, floods, strikes and price shocks. The other owner plays against you.</p><div class="choices"><button data-you="0"><strong style="color:var(--r)">Run the right-wing shop</strong>Raghavan: private ownership, market prices, rewards for results.</button><button data-you="1"><strong style="color:var(--m)">Run the left-wing shop</strong>Meera: shared ownership, shared surplus, a say for every worker.</button><button data-you="-1"><strong>Just watch</strong>Both owners decide for themselves.</button></div>`;
+ else if(S.phase=='end'){const a=score(S.s[0]),b=score(S.s[1]),w=Math.abs(a-b)<20?'A draw':N[a>b?0:1]+' wins';
+  P.innerHTML=`<h2>${w}</h2><p>Raghavan ${a} points, Meera ${b} points. ${S.s.some(o=>o.shut)?'A shop that runs out of cash scores zero.':'Cash, supply, staff, customers and reputation all count. Ending with supply under 20 costs 60 points.'} The deck is shuffled each game.${S.broke?' '+(S.broke[0]&&S.broke[1]?'Both broke their rules along the way.':S.broke[0]?'Raghavan broke his rule along the way.':S.broke[1]?'Meera broke her rule along the way.':'Neither ever broke their rules.'):''}</p><button class="primary" data-again>Play again</button>`}
+ else if(S.phase=='break'){const y=S.you,live=y>=0&&!S.s[y].shut;
+  P.innerHTML=`<div id="timer"></div><h2 style="color:var(--gold)">The breaking point</h2><p>Six hard months. Both owners are secretly wondering whether to break their own rules. If both do, something new opens up.</p>`+(live?`<div class="choices"><button data-br="1"><strong>${BRK[y][0]}</strong>${BRK[y][1]}<br><span class="fx">${fx(BRK[y][2])}</span></button><button data-br="0"><strong>Hold firm</strong>Stay true. If the other owner breaks, your people respect you more.</button></div>`:'<p>Both owners are thinking…</p>');
+  limit=timer=live?30000:6000}
+ else if(S.m<L){const p=SETUP[S.m];P.innerHTML=`<h2>Building from scratch · ${S.m+1} of ${L}: ${p[0]}</h2><p>${p[1]}</p><button class="primary" data-next>Next step</button>`;limit=timer=2600}
+ else{const e=ev(),y=S.you,o=y>=0?S.s[y]:null,live=o&&!o.shut;
+  P.innerHTML=`<div id="timer"></div><h2 style="color:var(--down)">Month ${S.m-L+1}: ${e[0]}</h2><p>${S.result?`<b style="color:var(--gold)">${S.result}</b><br>`:''}${S.news?`<b>${S.news}</b><br>`:''}${e[1]} ${live?'Hit on you: '+fx(e[3],e[4][y]):''}</p>${live&&PERK[e[0]]?`<p class="up">Your strength: ${PERK[e[0]][y]} +₹15,000</p>`:''}`+(live?`<div class="choices">${e[5].map((c,k)=>`<button data-k="${k}"><strong>${c[y]}</strong><span class="fx">${fx(c[2])}</span></button>`).join('')}</div>${S.street?`<p style="margin-top:8px">Shared supply move (then pick an option above):</p><div class="cards">${[['grab','Grab: take more, ₹15k, costs reputation'],['split','Split: share evenly'],['help','Help: lend stock to the other']].map(m=>`<button data-move="${m[0]}" aria-pressed="${S.move==m[0]}" style="${S.move==m[0]?'border-style:solid;border-color:var(--gold)':''}">${m[1]}</button>`).join('')}</div>`:''}<div class="cards">${CARDS.map(c=>`<button data-card="${c[0]}" ${o.used[c[0]]||(c[0]=='insure'&&o.v[0]<25000)?'disabled':''}>${c[1]}</button>`).join('')}</div>`:'<p>Both owners are deciding…</p>');
+  limit=timer=live?25000:4500}
+}
+function card(id){const o=S.s[S.you],e=ev();o.used[id]=1;
+ if(id=='loan'){o.v[0]+=100000;o.loan=120000}
+ if(id=='insure'){o.v[0]-=25000;e[3].forEach((x,k)=>{if(x<0){const a=-x*e[4][S.you]/2;o.v[k]=k==0?o.v[0]+a:k==3?o.v[3]+Math.round(a):clamp(o.v[k]+a)}})}
+ if(id=='rally')o.v[2]=clamp(o.v[2]+15);
+ const left=timer,full=limit;render();timer=left;limit=full}
+$('worlds').innerHTML=[0,1].map(i=>`<article class="world" id="w${i}" style="--c:${C[i]}"><div class="stage"><canvas id="cv${i}" role="img" aria-label="${N[i]}’s animated street"></canvas><span class="tag" id="tag${i}"></span><span class="cash" id="cash${i}"></span></div><div class="stats" id="st${i}"></div><div class="say"><span id="say${i}"></span></div></article>`).join('');
+$('panel').onclick=e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.mode!==undefined){S.street=!!+d.mode;render()}else if(d.move){S.move=d.move;const l=timer,f=limit;render();timer=l;limit=f}else if(d.you!==undefined){S.you=+d.you;S.phase='play';render()}else if('next'in d)step();else if(d.br)breakNow(+d.br);else if(d.k)resolve(+d.k);else if(d.card)card(d.card);else if('again'in d){S=fresh(null);render()}};
+$('new').onclick=()=>{S=fresh(null);paused=false;$('pause').textContent='Pause';render()};
+$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Resume':'Pause'};
+$('speed').onclick=()=>{speed=speed==1?2:speed==2?.5:1;$('speed').textContent='Speed '+speed+'×'};
+
+const SL=[['e','Right: extra output from competition',0,30,'%'],['tr','Right: profit returned to the public',0,60,'%'],['tl','Left: profit returned to the public',0,80,'%'],['w','Left: lost in handing it out',0,60,'%'],['gr','Right: yearly growth',0,7,'%'],['gl','Left: yearly growth',0,7,'%'],['y','Years',1,50,'']];
+const PRE={'Middle view':{e:10,tr:15,tl:40,w:15,gr:4,gl:3,y:10},'Market economist’s view':{e:20,tr:15,tl:35,w:30,gr:5,gl:1.5,y:40},'Social economist’s view':{e:0,tr:10,tl:45,w:5,gr:3,gl:3,y:10}};
+let A={...PRE['Middle view']};
+const tn=v=>'₹'+(v/1e12).toLocaleString('en-IN',{maximumFractionDigits:0})+' trillion';
+function calc(){
+ const sim=(out,share,g,waste)=>{let sum=0;for(let t=0;t<A.y;t++)sum+=(1+g/100)**t;const meals=1e9*200*365*out*sum,profit=meals*15,back=profit*share/100;
+  return{per:meals/1e12/A.y,profit,keep:profit-back,back,free:back*(1-waste/100)/35/2e11/A.y}};
+ const r=sim(1+A.e/100,A.tr,A.gr,5),l=sim(1,A.tl,A.gl,A.w),win=(a,b)=>Math.abs(a-b)<=.02*Math.max(a,b)?'About equal':a>b?'Right':'Left';
+ const row=(n,k,f)=>`<tr><th>${n}</th><td>${f(r[k])}</td><td>${f(l[k])}</td></tr>`;
+ $('out').innerHTML=`<table><tr><th>Over ${A.y} years</th><th style="color:var(--r)">Right</th><th style="color:var(--m)">Left</th></tr>${row('Total profit','profit',tn)}${row('Kept by owners','keep',tn)}${row('Returned to the public','back',tn)}${row('Paid meals per person a year','per',v=>v.toFixed(0))}${row('Free meals a year per person in the poorest fifth','free',v=>v.toFixed(0))}</table>
+ <p style="color:var(--ink)"><b>More profit:</b> ${win(r.profit,l.profit)}. <b>More meals overall:</b> ${win(r.per,l.per)}. <b>More for the poorest:</b> ${win(r.free,l.free)}.</p>`;
+}
+function sliders(){$('sliders').innerHTML=SL.map(s=>`<label for="s_${s[0]}">${s[1]}: <b id="v_${s[0]}">${A[s[0]]}${s[4]}</b><input type="range" id="s_${s[0]}" data-k="${s[0]}" min="${s[2]}" max="${s[3]}" step="0.5" value="${A[s[0]]}"></label>`).join('');calc()}
+$('presets').innerHTML=Object.keys(PRE).map(n=>`<button data-p="${n}">${n}</button>`).join('');
+$('presets').onclick=e=>{const b=e.target.closest('[data-p]');if(b){A={...PRE[b.dataset.p]};sliders()}};
+$('sliders').oninput=e=>{const k=e.target.dataset.k;A[k]=+e.target.value;$('v_'+k).textContent=A[k]+SL.find(s=>s[0]==k)[4];calc()};
+sliders();
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+function draw(i,t){
+ const c=$('cv'+i),g=c.getContext('2d'),r=Math.min(2,devicePixelRatio||1),W=c.clientWidth,H=c.clientHeight;
+ if(c.width!==Math.round(W*r)){c.width=Math.round(W*r);c.height=Math.round(H*r)}
+ g.setTransform(c.width/400,0,0,c.height/200,0,0);
+ const o=S.s[i],col=C[i],L=SETUP.length,m=S.m,w=inYear()&&S.phase=='play'?ev()[2]:'none',dry=w=='drought'||w=='famine',wet=w=='flood'||w=='cyclone';
+ if(shake&&!still)g.translate(Math.random()*4-2,Math.random()*3-1.5);
+ const box=(x,y,a,b,f,q=0)=>{g.fillStyle=f;g.beginPath();g.roundRect(x,y,a,b,q);g.fill()},dot=(x,y,q,f)=>{g.fillStyle=f;g.beginPath();g.arc(x,y,q,0,7);g.fill()},
+ poly=(f,...p)=>{g.fillStyle=f;g.beginPath();g.moveTo(p[0],p[1]);for(let k=2;k<p.length;k+=2)g.lineTo(p[k],p[k+1]);g.fill()},
+ text=(v,x,y,f,z=10)=>{g.fillStyle=f;g.font=`700 ${z}px 'DM Sans',system-ui`;g.textAlign='center';g.fillText(v,x,y)},
+ man=(x,y,f,k,mask)=>{const b=Math.sin(t/140+k*2),h=Math.abs(b);box(x-3+b*2,y,2.5,8,'#1b1f30');box(x+1-b*2,y,2.5,8,'#1b1f30');box(x-4,y-12-h,9,13,f,3);dot(x+.5,y-17-h,4.5,'#c68b66');dot(x+.5,y-19.5-h,3.8,'#20150f');if(mask)box(x-3,y-17-h,7,3,'#dff')};
+ const sk=wet?['#1d2435','#5a6680']:dry?['#8a3b1c','#f0b15a']:w=='fire'||w=='fever'?['#2b1d33','#8b5360']:w=='festival'?['#141236','#5b3b7a']:i?['#17517a','#9fe0d0']:['#5a3170','#ffb26b'];
+ const gr=g.createLinearGradient(0,0,0,135);gr.addColorStop(0,sk[0]);gr.addColorStop(1,sk[1]);g.fillStyle=gr;g.fillRect(-5,-5,410,145);
+ dot(i?330:70,45,dry?26:15,dry?'#fff0a8':wet?'#8b93a8':'#ffe6b0');
+ if(!dry)for(let k=0;k<3;k++){const x=(t/(90-k*15)+k*150)%480-40;box(x,22+k*14,44,10,wet?'#444d66cc':'#ffffff55',5);box(x+10,16+k*14,22,10,wet?'#444d66cc':'#ffffff55',5)}
+ poly(dry?'#8c5a2e':'#2f5d55',0,135,60,88,130,135);poly(dry?'#a06a35':'#3b7264',90,135,190,72,300,135);poly(dry?'#8c5a2e':'#2f5d55',250,135,340,92,400,135);
+ box(-5,132,410,75,dry?'#a9773f':'#3d4358');box(-5,164,410,40,'#232736');for(let k=0;k<11;k++)box((k*45-t/35%45),183,20,2.5,'#f3d46b');
+ if(dry){g.strokeStyle='#5c3c1c';for(let k=0;k<14;k++){g.beginPath();g.moveTo(k*31,140+k%3*6);g.lineTo(k*31+9,146+k%4*4);g.lineTo(k*31+4,158);g.stroke()}}
+ const lean=w=='cyclone'?18+Math.sin(t/90)*6:Math.sin(t/900)*2;
+ for(const x of[112,196]){g.strokeStyle='#5b3d28';g.lineWidth=4;g.beginPath();g.moveTo(x,140);g.quadraticCurveTo(x,110,x+lean,88);g.stroke();g.lineWidth=1;for(let a=0;a<5;a++)poly(dry?'#9a8a3a':'#2e8b57',x+lean,88,x+lean+Math.cos(a*1.4-3)*24,86+Math.sin(a*1.4-3)*12,x+lean+Math.cos(a*1.4-2.6)*14,94+Math.sin(a*1.4)*5)}
+ if(m>=4){
+  box(12,96,70,48,'#7a5c48',2);poly(col,6,98,47,72,88,98);box(36,120,22,24,'#2c2119',2);
+  const sacks=w=='famine'?1:Math.round(o.v[1]/12);for(let k=0;k<sacks;k++)box(14+k%5*13,135-Math.floor(k/5)*11,12,11,'#e6cf96',4);
+  text(i?'CO-OP':'TRADER',47,112,'#fff',8);
+  const stop=w=='strike',p=stop?30:(t*(.01+o.v[1]/5000))%140,x=84+p;
+  box(x,148,32,17,col,3);box(x+32,153,14,12,'#e8ecf6',3);box(x+38,155,6,5,'#5d7ea8');for(const q of[x+8,x+37]){dot(q,166,5,'#0b0d15');dot(q,166,2,'#aab')}
+  if(o.v[1]>35){dot(x+9,145,4,'#7bc96f');dot(x+17,144,4,'#e86a54');dot(x+25,146,3.5,'#f2c14e')}
+ }
+ if(m<5){box(228,142,154,3,'#9a7754');for(let k=0;k<8;k++)box(230+k*21,128,3,16,'#9a7754');
+  if(m>=2){box(274,96,62,26,'#f2e6c9',3);box(303,122,4,22,'#9a7754')}
+  text(m>=2?(m>=3?'LEASED':'FOR RENT'):m?'THE PLAN':'EMPTY PLOT',305,113,m>=2?'#222':'#fff',11);man(250,148,col,1);
+ }else{
+  const dark=o.shut||w=='cyclone'&&Math.sin(t/120)>.6;
+  box(232,62,150,82,'#f0e2c4',3);box(244,88,126,44,dark?'#3a3a48':o.v[2]>45?'#ffcf73':'#85808a');
+  if(!o.shut){for(let k=0;k<(m<6?0:o.v[2]>65?3:o.v[2]>35?2:1);k++){man(266+k*38,122,'#fff',k*3,w=='fever');box(262+k*38,101,11,3,'#fff')}}
+  box(244,122,126,11,'#7b4a2d');for(let k=0;k<4;k++)box(252+k*30,116,12,6,'#c9ced9',3);
+  for(let k=0;k<8;k++){const a=k%2?col:S.broke?.[i]?C[1-i]:'#fff7e8';box(228+k*20,76,20,11,a);dot(238+k*20,87,8,a)}
+  box(238,48,138,22,'#14182a',5);text(i?'MEERA’S TIFFIN':'RAGHAVAN’S TIFFIN',307,63,col,11);
+  if(o.shut){for(let k=0;k<6;k++)box(244,88+k*8,126,6,'#7d8294');text('CLOSED',307,115,'#fff',15)}
+  else for(let k=0;k<3;k++){const q=(t/900+k/3)%1;dot(360+Math.sin(q*7)*4,48-q*36,3+q*6,`rgba(255,255,255,${.35*(1-q)})`)}
+ }
+ if(S.broke?.[0]&&S.broke[1]&&m>=L){const x=i?400-(t/25%220):180+(t/25%220);box(x-14,170,28,14,C[1-i],3);for(const q of[x-8,x+8])dot(q,186,4,'#0b0d15');text('PACT',x,180,'#111',8)}
+ const n=o.shut?0:Math.min(10,Math.round(o.v[3]/14));
+ for(let k=0;k<n;k++){const q=(t/10000+k/n)%1;man(405-q*165,156+k%3*5,['#ef6f8e','#6c8cf0','#86c96a','#f0b866','#ab8ce6'][k%5],k,w=='fever')}
+ if(m>=6&&!o.shut)text(o.v[2]>65?'😊':o.v[2]>35?'😐':'😠',226,100,'#fff',17);
+ if(w=='strike')for(let k=0;k<4;k++){const x=190+k*22,y=150+Math.sin(t/150+k)*3;man(x,y+6,'#d94b4b',k);box(x+5,y-24,2,24,'#caa');box(x-5,y-36,24,14,'#fff',2);text(['FAIR','PAY','NOW','!'][k],x+7,y-26,'#b00',7)}
+ if(w=='flood'){g.fillStyle='#4f8fb8aa';g.beginPath();g.moveTo(-5,205);for(let x=-5;x<=405;x+=10)g.lineTo(x,146+Math.sin(x/25+t/250)*4);g.lineTo(405,205);g.fill()}
+ if(wet){g.strokeStyle='#cfe0ff77';g.beginPath();for(let k=0;k<80;k++){const x=(k*71)%440,y=(k*47+t/2.5)%200;g.moveTo(x,y);g.lineTo(x-(w=='cyclone'?14:3),y+11)}g.stroke()}
+ if(w=='cyclone')for(let k=0;k<9;k++)box((t/3+k*97)%440-20,40+k*13+Math.sin(t/90+k)*8,8,4,'#c9b98d');
+ if(w=='fire')for(let k=0;k<22;k++){const q=(t/600+k/22)%1;dot(250+k*6,95-q*45+Math.sin(k+t/100)*4,9*(1-q)+2,`rgba(255,${80+k%5*30},20,${1-q})`)}
+ if(w=='price')for(let k=0;k<7;k++){const q=(t/2200+k/7)%1;text('₹↑',40+k*55,130-q*100,`rgba(255,120,100,${1-q})`,15)}
+ if(w=='fever')for(let k=0;k<14;k++)dot((k*83+t/40)%400,40+(k*37)%100+Math.sin(t/300+k)*5,3,'#a8e06099');
+ if(w=='quake'){g.strokeStyle='#1a1210';g.lineWidth=2;g.beginPath();g.moveTo(200,200);for(let k=1;k<8;k++)g.lineTo(200+(k%2?12:-8),200-k*10);g.stroke();g.lineWidth=1}
+ if(w=='rival'){box(124,92,66,52,'#c9ceda',3);box(128,98,58,16,'#d93a3a',2);text('DOSA ₹29',157,110,'#fff',9)}
+ if(w=='festival'||S.phase=='end'&&!o.shut)for(let k=0;k<26;k++)dot(k*16,34+Math.sin(k/2)*7+Math.sin(t/250+k)*1.5,2.5,['#ffd666','#ff7a6b','#6fdc8c','#8fb4ff'][(k+(t/300|0))%4]);
+ if(w=='famine'){box(100,128,56,16,'#f2e6c9',2);text('NO GRAIN',128,139,'#8a1f10',9)}
+ g.setTransform(1,0,0,1,0,0);
+}
+let last=0,anim=0;
+function loop(now){const dt=Math.min(100,now-last);last=now;
+ if(!paused){anim+=dt*speed;if(shake)shake--;
+  if(timer>0){timer-=dt*speed;const bar=$('timer');if(bar)bar.style.width=Math.max(0,timer/limit*100)+'%';if(timer<=0)step()}}
+ draw(0,still?0:anim);draw(1,still?0:anim);requestAnimationFrame(loop)}
+const start=d=>{if(d&&d.order)S=d;render();requestAnimationFrame(loop)};
+window.claude?.hot?.snapshot?.(()=>S);
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
+</script>
+<style>
+#tabs{display:flex;gap:6px;margin-top:10px}@media(max-width:600px){main #mcv{aspect-ratio:1/1}}#tabs button[aria-pressed=true]{background:var(--gold);color:#241c00;font-weight:700}
+main.mk>:not(header):not(#tabs):not(#market){display:none!important}main.mk header .ctl{display:none}main:not(.mk)>#market{display:none}
+#mcv{display:block;width:100%;aspect-ratio:16/10;border-radius:16px;touch-action:none;margin-top:10px;cursor:pointer}
+.hud{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-variant-numeric:tabular-nums}
+.pad{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.pad button{user-select:none;touch-action:none;min-width:48px}
+#market .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin-top:8px}#market [hidden]{display:none}
+#status{display:grid;grid-template-columns:1fr auto;gap:4px 10px;font-variant-numeric:tabular-nums}#status .track{grid-column:1/-1}
+.track{display:block;height:6px;border-radius:6px;background:#8883;overflow:hidden}.track i{display:block;height:100%}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.two button{text-align:left}.two button b{display:block;font-size:18px}
+#market .big{min-height:52px;font-weight:700;text-align:center}#act>button{width:100%;margin-top:8px}#act p{margin:8px 0 0;color:var(--mute)}
+.row{display:grid;grid-template-columns:48px 1fr auto;gap:8px;padding:6px 0;border-top:1px solid var(--line)}.row em{font-style:normal;color:var(--mute)}
+summary{cursor:pointer;font-weight:700}
+#life{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin-top:8px}#life p{margin:4px 0;color:var(--mute)}#life input{font:inherit;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);max-width:100%}
+#shop{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin-top:8px}#shop p{margin:4px 0 8px;color:var(--mute)}
+#shop dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0 0 8px;font-size:13px}#shop dt{color:var(--mute)}#shop dd{margin:0}
+</style>
+<section id="market">
+<div id="status" class="card" aria-live="polite"></div>
+<canvas id="mcv" tabindex="0" role="application" aria-label="Marketplace. Walk with arrow keys or tap."></canvas>
+<div id="lobby" class="card"></div>
+<div id="act"></div>
+<div id="roster" class="card"></div>
+<details class="card"><summary>Explore the market and compare prices</summary>
+<div class="pad"><button data-hold="-1,0" aria-label="Walk left">◀</button><button data-hold="0,-1" aria-label="Walk up">▲</button><button data-hold="0,1" aria-label="Walk down">▼</button><button data-hold="1,0" aria-label="Walk right">▶</button></div>
+<div class="pad" id="goto"></div>
+<div id="shop" aria-live="polite"></div>
+<div class="hud" id="hud"></div>
+</details>
+</section>
+<script>
+(()=>{
+const G=['Rice','Dal','Vegetables','Milk'],BASE=[300,250,150,120],G_COL=['#f4ecd0','#f2b134','#6fbf5f','#e8f4ff'];
+const L='#38d6b8',R='#ffab3d',WID=1500,HGT=360;
+const P=[ // x, side, name, sells, role, facts
+{x:110,s:0,n:'Producers’ co-op',g:[0,1],f:['Owner','The farmers who grow it','Price','Fixed by members’ vote','Profit','Shared among members','Limit','3 of each per day']},
+{x:290,s:0,n:'Public market',g:[2,3],f:['Owner','The town','Price','Fixed by the public office','Profit','Pays for public services','Limit','3 of each per day']},
+{x:470,s:0,n:'Community kitchen',g:[],cook:1,f:['Owner','Members','Meals','₹50 a plate, surplus shared','Surplus','30% funds free meals']},
+{x:640,s:0,n:'Assembly hall',g:[],sys:1,f:['Decides','Everyone gets one vote','Strength','Steady prices, safety net','Weakness','Quotas run out, slower to react']},
+{x:860,s:1,n:'Investor bank',g:[],sys:1,f:['Decides','Owners and buyers','Strength','Plenty of stock, quick to react','Weakness','Prices swing, poorer buyers can be priced out']},
+{x:1030,s:1,n:'Private kitchen',g:[],cook:1,f:['Owner','You','Meals','₹50 a plate, profit is yours','Tax','10% funds free meals']},
+{x:1210,s:1,n:'Wholesale traders',g:[0,1],f:['Owner','Private traders','Price','Set by supply and demand','Profit','Kept by traders','Limit','None, but each buy raises the price']},
+{x:1390,s:1,n:'Farm supermarket',g:[2,3],f:['Owner','A private company','Price','Set by supply and demand','Profit','Goes to shareholders','Limit','None, but each buy raises the price']}];
+const fresh=()=>({x:750,y:290,cash:600,day:0,start:0,me:null,news:'',price:BASE.slice(),sup:1,quota:[3,3,3,3],
+ bag:[[0,0,0,0],[0,0,0,0]],cost:[[0,0,0,0],[0,0,0,0]],t:[{spent:0,sales:0,used:0,plates:0,free:0},{spent:0,sales:0,used:0,plates:0,free:0}]});
+const DAY=45000,dayNo=()=>S.mk?.start?Math.max(0,Math.floor((Date.now()-S.mk.start)/DAY)):0;
+// the same event for everyone on the same day: [name, text, right meal price, right pay, left pay]
+const EV=[['Normal day','Work, eat, save.',1,1,1],['Normal day','Work, eat, save.',1,1,1],['Boom','Business is flying.',1,2,1.2],['Drought','Food is short.',2.2,1,1],['Fever wave','Many fall sick.',1,1,1],['Job cuts','Work dries up.',1,0,.7],['Flood','Homes and savings are hit.',1.2,1,1],['Fuel strike','Deliveries stall.',1.6,1,1]];
+const hash=n=>{let x=Math.imul(n^0x5bd1e995,2654435761);return((x^x>>>15)>>>0)},evOf=d=>EV[d?hash(d+Math.floor((S.mk?.start||0)/1000))%EV.length:0];
+// family: [partner pay, child cost, grown child pay]
+const FAM=[[90,50,100],[130,110,150]];
+function family(me,m,say){if(!me.fam)return;const[pay,cost,grown]=FAM[me.s];
+ m.cash+=pay;me.hp+=4;say.push(`Your partner brought home ${rs(pay)}.`);
+ if(me.fam<2)return;me.age++;
+ if(me.age>3){m.cash+=grown;say.push(`Your grown child added ${rs(grown)} ${me.s?'from the family shop':'after free training'}.`)}
+ else if(m.cash>=cost){m.cash-=cost;say.push(`Child costs: ${rs(cost)} ${me.s?'(private school)':'(school and care are free, you pay food)'}.`)}
+ else if(!me.s){me.helps++;say.push('The child allowance fed your child.')}
+ else{m.cash=0;me.hp-=10;say.push('You skipped meals so your child could eat.')}
+}
+const meal=(s,d)=>s?Math.round(120*evOf(d)[2]):120;
+function newDay(m){const d=dayNo(),me=m.me,e=evOf(d),s=me?.s;
+ m.day=d;m.quota=[3,3,3,3];const h=hash(d*7+1)%21/100+.9,sup=e[2]>1.4?1.3:1;m.sup=sup;m.price=BASE.map(b=>Math.round(b*sup*h));m.news=e[0]+': '+e[1];
+ if(!me||me.dead)return;
+ me.days++;me.worked=me.ate=false;me.hp-=22;const say=[];
+ if(e[0]==='Fever wave'){me.hp-=20;if(!s){me.hp+=15;me.helps++;say.push('Free clinic restored 15 health.')}else if(m.cash>=300){m.cash-=300;me.hp+=18;say.push('You paid ₹300 for quick private care: +18 health.')}else say.push('No money for a private clinic.')}
+ if(e[0]==='Flood'){const loss=Math.round(m.cash*(s?(me.ins?0:.3):.15));m.cash-=loss;if(!s){me.helps++;say.push(`The public fund covered half. You lost ${rs(loss)}.`)}else if(me.ins){me.helps++;say.push('Your private insurance covered everything.')}else say.push(`Uninsured: you lost ${rs(loss)}.`);me.ins=false}
+ if(s&&m.cash>=1500){const i=Math.min(300,Math.round(m.cash*.04));m.cash+=i;say.push(`Your savings earned ${rs(i)}.`)}
+ if(!s&&me.hp<=35&&m.cash<120){me.hp+=30;me.helps++;say.push('The safety net gave you a free meal.')}
+ family(me,m,say);me.hp=Math.min(100,me.hp);
+ me.last=say.join(' ');
+ if(me.hp<=0){me.hp=0;me.dead=e[0]}
+}
+const M=()=>{S.mk??=fresh();const m=S.mk;if(m.start&&Date.now()>=m.start&&m.day!==dayNo())newDay(m);return m},rs=v=>'₹'+Math.round(v).toLocaleString('en-IN');
+let near=-1,target=null,key={},hold=[0,0],face=1,step=0,fx=[],lastKey='';
+const near_=m=>P.findIndex(p=>Math.abs(m.x-p.x)<70&&m.y<275);
+function panel(){
+ const m=M(),p=P[near];
+ $('hud').innerHTML=`<b>Day ${m.me?m.me.days+1:1}</b><b>Wallet ${rs(m.cash)}</b><span>${m.news}</span>`+[0,1].map(s=>{const t=m.t[s];return`<span style="color:${s?R:L}">${s?'Right':'Left'}: bought ${rs(t.spent)}, profit on meals ${rs(t.sales-t.used)}, ${t.plates} plates, ${t.free} free meals</span>`}).join('');
+ if(!p){$('shop').innerHTML='<h3>Market square</h3><p>Left-wing market to the west, right-wing market to the east. Walk up to a building to look inside, or use the buttons above.</p>';return}
+ const c=p.s?R:L,bag=m.bag[p.s],me=m.me,live=playing(m),mine=live&&me.s===p.s;
+ $('shop').innerHTML=`<h3 style="color:${c}">${p.n} · ${p.s?'right wing':'left wing'}</h3><dl>${p.f.map((v,i)=>i%2?`<dd>${v}</dd>`:`<dt>${v}</dt>`).join('')}</dl>`+
+ (p.g.length?`<div class="pad">${p.g.map(k=>{const pr=p.s?m.price[k]:BASE[k],no=!live||m.cash<pr||!p.s&&!m.quota[k];return`<button data-buy="${k}" ${no?'disabled':''}>Buy ${G[k]} ${rs(pr)}${p.s?(pr>BASE[k]?' ▲':pr<BASE[k]?' ▼':''):` · ${m.quota[k]} left`}</button>`}).join('')}</div>`:'')+
+ (p.cook?`<p>Your ${p.s?'right':'left'} pantry: ${G.map((g,k)=>`${g} ${bag[k]}`).join(', ')}. One of each makes 20 plates.</p><div class="pad"><button data-cook ${live&&bag.every(n=>n)?'':'disabled'}>Cook and sell 20 plates</button>${mine?`<button data-eat ${!me.ate&&m.cash>=meal(p.s,m.day)?'':'disabled'}>Eat a plate ${rs(meal(p.s,m.day))}</button>`:''}</div>`:'')+
+ (p.sys&&mine?`<div class="pad"><button data-work ${me.worked||!evOf(m.day)[3+(p.s?0:1)]?'disabled':''}>Do today’s work: ${rs((p.s?220:200)*evOf(m.day)[p.s?3:4])}</button>${p.s?`<button data-ins ${me.ins||m.cash<150?'disabled':''}>${me.ins?'Insured':'Flood insurance ₹150'}</button>`:''}</div>`:'')+
+ (p.sys?`<p>Across both markets today: ${G.map((g,k)=>`${g} ${rs(BASE[k])} fixed vs ${rs(m.price[k])} market`).join(' · ')}.</p>`:'');
+}
+$('shop').onclick=e=>{const b=e.target.closest('button');if(b)act(near,b.dataset)};
+function act(i,d){const m=M(),p=P[i],me=m.me;if(!p||!playing(m))return;const s=p.s;
+ if('work'in d){if(me.worked)return;const pay=Math.round((s?220:200)*evOf(m.day)[s?3:4]);me.worked=true;m.cash+=pay;m.news=`You earned ${rs(pay)}.`}
+ if('eat'in d){const pr=meal(s,m.day);if(me.ate||m.cash<pr)return;me.ate=true;m.cash-=pr;me.hp=Math.min(100,me.hp+30);m.news='You ate. +30 health.'}
+ if('ins'in d){if(me.ins||m.cash<150)return;me.ins=true;m.cash-=150}
+ if(d.buy){const k=+d.buy,pr=s?m.price[k]:BASE[k];if(m.cash<pr||!s&&!m.quota[k])return;
+  m.cash-=pr;m.bag[s][k]++;m.cost[s][k]+=pr;m.t[s].spent+=pr;if(s)m.price[k]=Math.round(pr*1.04);else m.quota[k]--;
+  fx.push({x:p.x,y:200,tx:m.x,ty:m.y-30,q:0,c:G_COL[k],l:G[k]});m.news=`Bought ${G[k]} for ${rs(pr)}.`}
+ else if('cook'in d){if(!m.bag[s].every(n=>n))return;let used=0;
+  m.bag[s]=m.bag[s].map((n,k)=>{const c=m.cost[s][k]/n;used+=c;m.cost[s][k]-=c;return n-1});
+  const share=Math.round((1000-used)*(s?.1:.3));m.cash+=1000-Math.max(0,share);
+  const t=m.t[s];t.sales+=1000-Math.max(0,share);t.used+=used;t.plates+=20;t.free+=Math.max(0,Math.floor(share/50));
+  fx.push({x:p.x,y:200,tx:p.x,ty:60,q:0,c:'#ffd666',l:'+'+rs(1000-used)});m.news=`Ingredients cost ${rs(used)}. ${share>0?rs(share)+' went to free meals.':'No surplus for free meals.'}`}
+ panel()}
+let peers=[],room=null,sent=0;
+const playing=m=>!!(m.me&&!m.me.dead&&m.start&&Date.now()>=m.start);
+const others=()=>peers.filter(p=>!p.sameTab).map(p=>clean(p.presence?.pl)).filter(Boolean);
+function sync(m){const me=m.me;if(!me||me.dead)return;const now=Date.now(),o=others(),
+ st=Math.min(...o.filter(p=>!p.dead&&p.st>now-216e5&&p.st<now+1e4).map(p=>p.st));
+ if(isFinite(st)&&(!m.start||now<m.start&&st<m.start)){m.start=st;m.day=st>now?0:dayNo();return}
+ if(!m.start){const wait=o.filter(p=>!p.dead);if(me.ready&&wait.length&&wait.every(p=>p.rd))begin(m)}}
+function begin(m){m.start=Date.now()+5000;m.day=0}
+let pending=null;
+function go(i,d){target={x:P[i].x,y:255};pending={i,d}}
+const set=(id,k,html)=>{const el=$(id);if(el.dataset.k!==k){el.dataset.k=k;el.innerHTML=html()}};
+const bar=(v,c)=>`<span class="track"><i style="width:${v}%;background:${c}"></i></span>`;
+function life(){
+ const m=M();sync(m);const me=m.me,now=Date.now(),o=others(),on=playing(m);
+ const lurk=peers.filter(p=>!p.sameTab&&p.kind!=='agent'&&!p.presence?.pl).length;
+ if(pending&&near===pending.i){const{i,d}=pending;pending=null;act(i,d)}
+ const roster=(me?[{n:me.n+' (you)',s:me.s,rd:me.ready,d:me.days,hp:me.hp,dead:!!me.dead,fam:me.fam}]:[]).concat(o);
+ set('roster',JSON.stringify([roster.map(p=>[p.n,p.s,p.rd,p.dead,p.d,p.hp,p.fam]),!!m.start,!!room,lurk,o.length]),()=>
+  `<h3>${m.start?'Players':'Waiting room'} · ${roster.length}</h3>`+(roster.map(p=>`<div class="row"><b style="color:${p.s?R:L}">${p.s?'Right':'Left'}</b><span>${esc(p.n)}${p.fam?' · family of '+(p.fam+1):''}</span><em>${p.dead?'did not survive':m.start?`day ${p.d+1} · ${p.hp} health`:p.rd?'ready ✓':'choosing'}</em></div>`).join('')||'<p>Nobody has joined yet.</p>')+(!room?'<p>Not connected to the game server. Reload the page.</p>':`<p>Connected. ${lurk?lurk+' here but not joined yet: ask them to enter a name and pick a side.':o.length?'':'No friend has connected yet.'}</p>`));
+ if(!me)set('lobby','join',()=>`<h3>Join the market</h3><input id="nick" maxlength="12" placeholder="Your name" aria-label="Your name"><p>Pick your system. You can’t switch in this life.</p><div class="two"><button data-side="0" style="border-color:${L}"><b style="color:${L}">Left</b>Fixed food price, free clinic, safety net, free school</button><button data-side="1" style="border-color:${R}"><b style="color:${R}">Right</b>Higher pay, savings earn, insurance, family shop</button></div>`);
+ else if(me.dead)set('lobby','dead'+me.days,()=>`<h3 style="color:var(--down)">You did not survive</h3><p>You lasted ${me.days} days. A ${me.dead.toLowerCase()} was the last blow. Your system helped you ${me.helps} times.</p><button class="primary big" data-again>Start a new life</button>`);
+ else if(!m.start){const w=o.filter(p=>!p.dead);set('lobby',`wait${me.ready}${w.length}`,()=>`<h3>${me.ready?'You’re ready':'Joined. Ready?'}</h3><p>${w.length?'The game starts when everyone here is ready.':'Waiting for friends. It starts when they join and everyone is ready.'}</p><div class="two"><button class="primary big" data-ready>${me.ready?'Not ready':'I’m ready'}</button><button class="big" data-solo>Start without waiting</button></div>`)}
+ else set('lobby','',()=>'');
+ $('lobby').hidden=!$('lobby').innerHTML;
+ const left=m.start?Math.max(0,Math.ceil((now<m.start?m.start-now:DAY-(now-m.start)%DAY)/1000)):0,ev=evOf(m.day);
+ set('status',JSON.stringify([!!me,me?.hp,m.cash,m.day,on,!!m.start,left]),()=>!me?'<b>Two streets, live</b><span>Join below</span>':!m.start?'<b>Waiting for friends</b><span>Walk around while you wait</span>':now<m.start?`<b>Starting in ${left}…</b><span>Get ready</span>`:`<b>Day ${me.days+1} · ${ev[0]}</b><span>next day in ${left}s</span>${bar(left/45*100,'#ffd666')}<span>♥ ${me.hp} health</span><span>${rs(m.cash)}</span>${bar(me.hp,me.hp>35?'#6fdc8c':'#ff7a6b')}`);
+ if(!on)return set('act','off',()=>'');
+ const s=me.s,pay=Math.round((s?220:200)*ev[s?3:4]),pr=meal(s,m.day),canFam=!me.fam&&me.days>=2&&m.cash>=500,canKid=me.fam===1&&me.days-me.since>=2&&m.cash>=300;
+ set('act',JSON.stringify([me.worked,me.ate,me.ins,m.cash,m.day,me.fam,canFam,canKid,me.last,m.news]),()=>
+  `<div class="two"><button class="big${!me.worked&&pay?' primary':''}" data-do="work" ${me.worked||!pay?'disabled':''}>${me.worked?'Worked ✓':pay?`Work · earn ${rs(pay)}`:'No work today'}</button><button class="big${me.worked&&!me.ate?' primary':''}" data-do="eat" ${me.ate||m.cash<pr?'disabled':''}>${me.ate?'Fed ✓':`Eat · ${rs(pr)}`}</button></div>`+
+  (s?`<button data-do="ins" ${me.ins||m.cash<150?'disabled':''}>${me.ins?'Flood insured ✓':'Flood insurance ₹150'}</button>`:'')+
+  (canFam?'<button class="big" data-do="fam">💍 Start a family · ₹500</button>':'')+(canKid?'<button class="big" data-do="kid">👶 Have a child · ₹300</button>':'')+
+  `<p>${me.last||m.news||'Tap Work, then Eat. Your character walks there.'}</p>`+(!me.fam&&!canFam?'<p>A family unlocks on day 3 with ₹500.</p>':''));
+}
+const esc=v=>String(v).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+$('act').onclick=e=>{const d=e.target.closest('[data-do]')?.dataset.do,m=M(),me=m.me;if(!d||!playing(m))return;
+ if(d==='work')go(me.s?4:3,{work:''});else if(d==='eat')go(me.s?5:2,{eat:''});else if(d==='ins')go(4,{ins:''});
+ else if(d==='fam'&&!me.fam&&m.cash>=500){m.cash-=500;me.fam=1;me.since=me.days;me.age=0;me.last='You have a partner now.'}
+ else if(d==='kid'&&me.fam===1&&m.cash>=300){m.cash-=300;me.fam=2;me.last='Your child was born.'}};
+$('lobby').onclick=e=>{const b=e.target.closest('button');if(!b)return;const m=M();
+ if(b.dataset.side!==undefined){m.me={s:+b.dataset.side,n:$('nick').value.trim()||'Player',ready:false,hp:80,days:0,helps:0,last:'',ate:false,worked:false,ins:false,fam:0,since:0,age:0,dead:''};m.cash=600;near=-2;target={x:P[m.me.s?5:2].x,y:300}}
+ else if('ready'in b.dataset)m.me.ready=!m.me.ready;
+ else if('solo'in b.dataset)begin(m);
+ else if('again'in b.dataset){S.mk=fresh();near=-2;pending=null;room?.presence({pl:null}).catch(()=>{})}life()};
+const clean=o=>o&&typeof o==='object'&&Number.isFinite(o.x)&&Number.isFinite(o.y)?{x:Math.max(0,Math.min(WID,o.x)),y:Math.max(255,Math.min(345,o.y)),s:o.s?1:0,n:String(o.n||'Player').slice(0,12),hp:Math.max(0,Math.min(100,+o.hp||0)),d:Math.max(0,+o.d|0),dead:!!o.dead,rd:!!o.rd,st:Number.isFinite(o.st)?o.st:0,fam:o.fam===1||o.fam===2?o.fam:0}:null;
+function who(){}
+(async()=>{try{room=await window.claude?.use?.('room');if(room){room.presence({here:1}).catch(()=>{});room.onPeers(c=>{peers=c.peers;who()},()=>{room=null;peers=[];who()});who()}}catch{room=null}})();
+function share(m){if(!room||!m.me||performance.now()-sent<100)return;sent=performance.now();const me=m.me;room.presence({pl:{x:Math.round(m.x),y:Math.round(m.y),s:me.s,n:me.n,hp:me.hp,d:me.days,dead:!!me.dead,rd:!!me.ready,st:m.start,fam:me.fam}}).catch(()=>{})}
+$('goto').innerHTML=P.map((p,i)=>`<button data-go="${i}" style="border-color:${p.s?R:L}">${p.n}</button>`).join('');
+$('goto').onclick=e=>{const b=e.target.closest('[data-go]');if(b)target={x:P[+b.dataset.go].x,y:255}};
+document.querySelectorAll('[data-hold]').forEach(b=>{const v=b.dataset.hold.split(',').map(Number),on=e=>{e.preventDefault();hold=v;target=null},off=()=>hold=[0,0];
+ b.onpointerdown=on;b.onpointerup=b.onpointerleave=b.onpointercancel=off;b.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')on(e)};b.onkeyup=b.onblur=off});
+const K={ArrowLeft:[-1,0],a:[-1,0],ArrowRight:[1,0],d:[1,0],ArrowUp:[0,-1],w:[0,-1],ArrowDown:[0,1],s:[0,1]};
+let open=false;
+addEventListener('keydown',e=>{const k=e.key.length>1?e.key:e.key.toLowerCase();if(open&&K[k]&&!e.ctrlKey&&!e.metaKey){key[k]=1;target=null;e.preventDefault()}});
+addEventListener('keyup',e=>{delete key[e.key.length>1?e.key:e.key.toLowerCase()]});addEventListener('blur',()=>{key={};hold=[0,0]});
+const cv=$('mcv');let cam=0,vw=600;
+cv.onpointerdown=e=>{const r=cv.getBoundingClientRect();target={x:cam+(e.clientX-r.left)/r.width*vw,y:Math.max(255,(e.clientY-r.top)/r.height*HGT)};cv.focus({preventScroll:true})};
+
+function draw(t,dt){
+ const m=M(),g=cv.getContext('2d'),r=Math.min(2,devicePixelRatio||1),W=cv.clientWidth,H=cv.clientHeight;if(!W)return;
+ if(cv.width!==Math.round(W*r)){cv.width=Math.round(W*r);cv.height=Math.round(H*r)}
+ let dx=hold[0],dy=hold[1];for(const k in key){dx+=K[k][0];dy+=K[k][1]}
+ if(!dx&&!dy&&target){const ex=target.x-m.x,ey=target.y-m.y,d=Math.hypot(ex,ey);if(d<5)target=null;else{dx=ex/d;dy=ey/d}}
+ if(m.me?.dead){dx=dy=0}
+ const moving=dx||dy,sp=dt*(target?.32:.2);
+ m.x=Math.max(20,Math.min(WID-20,m.x+dx*sp));m.y=Math.max(255,Math.min(345,m.y+dy*sp));if(dx)face=dx>0?1:-1;if(moving)step+=dt/90;
+ share(m);const n=near_(m),stamp=n+'|'+m.day+'|'+m.me?.dead;if(stamp!==lastKey||near===-2){lastKey=stamp;near=n;panel()}life();
+ vw=HGT*W/H;cam+=(Math.max(0,Math.min(WID-vw,m.x-vw/2))-cam)*.12;
+ g.setTransform(cv.height/HGT,0,0,cv.height/HGT,-cam*cv.height/HGT,0);
+ const box=(x,y,a,b,f,q=0)=>{g.fillStyle=f;g.beginPath();g.roundRect(x,y,a,b,q);g.fill()},dot=(x,y,q,f)=>{g.fillStyle=f;g.beginPath();g.arc(x,y,q,0,7);g.fill()},
+ text=(v,x,y,f,z=11)=>{g.fillStyle=f;g.font=`700 ${z}px 'DM Sans',system-ui`;g.textAlign='center';g.fillText(v,x,y)},
+ line=(f,w,...p)=>{g.strokeStyle=f;g.lineWidth=w;g.lineCap='round';g.beginPath();g.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)g.lineTo(p[i],p[i+1]);g.stroke()};
+ const person=(x,y,shirt,ph,dir,walk,scale=1,hero)=>{g.save();g.translate(x,y);g.scale(scale*dir,scale);
+  const sw=walk?Math.sin(ph):0,bob=walk?Math.abs(Math.cos(ph))*2:Math.sin(t/500+ph)*.6;
+  g.fillStyle='#0004';g.beginPath();g.ellipse(0,0,12,3.5,0,0,7);g.fill();
+  line('#232a45',5,-2,-18,-2+sw*8,-1);line('#2f3860',5,2,-18,2-sw*8,-1);
+  line('#c68b66',3.5,-5,-32-bob,-8+sw*7,-20-bob);
+  box(-7,-37-bob,14,21,shirt,5);
+  dot(1,-45-bob,8,'#c68b66');g.fillStyle='#1d130d';g.beginPath();g.arc(0,-47-bob,8.4,2.7,6.4);g.fill();dot(4,-45-bob,1.2,'#111');line('#7a3b2a',1.2,3,-41-bob,6,-41.5-bob);
+  line('#d69b74',3.5,5,-32-bob,8-sw*7,-20-bob);
+  if(hero){box(-12,-34-bob,6,13,'#7b4a2d',3);box(-6,-56-bob,14,3,'#ffd666',2)}
+  g.restore()};
+ const sky=g.createLinearGradient(0,0,0,220);sky.addColorStop(0,m.sup>1.2?'#8a3b1c':'#2b4a7a');sky.addColorStop(1,m.sup>1.2?'#f0b15a':'#ffc98a');box(cam-5,0,vw+10,230,sky);
+ dot(cam+vw*.8,45,20,'#ffe9b0');
+ for(let k=0;k<6;k++){const x=((t/60+k*290)%(WID+200))-100;box(x,28+k%3*22,60,14,'#ffffff66',7);box(x+14,20+k%3*22,30,14,'#ffffff66',7)}
+ for(let k=0;k<22;k++){const x=k*72-cam*-.25;box(x,150-(k*37)%60,58,90+(k*37)%60,'#2a304d88',3)}
+ box(0,225,750,135,'#3b5a5c');box(750,225,750,135,'#6a533f');
+ for(let x=0;x<WID;x+=50)for(let y=232;y<360;y+=32)box(x+(y%64?25:0),y,44,26,'#ffffff0d',4);
+ for(let x=15;x<WID;x+=26){const c=x<750?L:R;g.fillStyle=c;g.beginPath();const y=52+Math.sin((x%185)/185*Math.PI)*14+Math.sin(t/300+x)*1.5;g.moveTo(x,y);g.lineTo(x+10,y);g.lineTo(x+5,y+11);g.fill()}
+ P.forEach((p,i)=>{const c=p.s?R:L,x=p.x-68;
+  box(x+6,112,124,116,'#f2e4c6',5);box(x+18,152,100,56,i===near?'#ffdf8f':'#d9b977',4);
+  if(p.g.length){person(p.x-20,206,c,i,1,0,.9);p.g.forEach((k,j)=>{const stock=p.s?5:Math.max(0,m.quota[k]+2);for(let q=0;q<stock;q++)box(p.x+2+q%3*15+j*0,178+j*16-Math.floor(q/3)*9,13,9,G_COL[k],3)})}
+  else if(p.cook){person(p.x-18,206,'#fff',i,1,0,.9);box(p.x+6,180,30,18,'#777f95',6);for(let q=0;q<3;q++){const a=(t/900+q/3)%1;dot(p.x+21+Math.sin(a*8)*4,176-a*44,3+a*6,`rgba(255,255,255,${.55*(1-a)})`)}}
+  else if(p.s){text('₹',p.x,190,'#3c5a2a',34);for(let q=0;q<3;q++)dot(p.x-30+q*30,200-Math.abs(Math.sin(t/300+q))*8,4,'#d8a21f')}
+  else for(let q=0;q<4;q++){person(p.x-33+q*22,206,[c,'#ef6f8e','#86c96a','#ab8ce6'][q],q*2,1,0,.6);if(Math.sin(t/600+q)>0)text('✋',p.x-28+q*22,170,'#000',11)}
+  for(let k=0;k<7;k++){box(x+2+k*19,140,19,13,k%2?c:'#fff6e4');dot(x+11.5+k*19,153,9.5,k%2?c:'#fff6e4')}
+  box(x+10,100,116,24,'#141a30',6);text(p.n,p.x,116,c,11.5);
+  if(p.g.length){box(p.x-58,215,116,17,'#141a30d0',8);text(p.g.map(k=>`${G[k].slice(0,4)} ₹${p.s?m.price[k]:BASE[k]}`).join('  '),p.x,227,'#fff',9.5)}
+  if(i===near){const b=Math.sin(t/200)*4;text('▼',p.x,90+b,'#ffd666',16)}
+  if(p.g.length&&!p.s)for(let q=0;q<3;q++)person(p.x+46+q*16,250+q*3,['#8fb4ff','#f0b866','#ef6f8e'][q],q*3,-1,0,.75)});
+ // supply carts and shoppers
+ for(const s of[0,1]){const a=(t/(s?32:40))%700,x=s?1500-a:a;box(x-22,236,44,20,s?R:L,5);dot(x-12,258,6,'#111');dot(x+12,258,6,'#111');for(let q=0;q<(s?m.sup>1.2?1:4:Math.max(1,m.quota[0]));q++)dot(x-14+q*9,233,5,G_COL[q%4])}
+ const walkers=[];for(let k=0;k<14;k++){const s=k%2,span=640,a=(t/(28+k%5*6)+k*97)%(span*2),fwd=a<span,x=(s?800:60)+(fwd?a:span*2-a);walkers.push([262+k*37%85,()=>person(x,262+k*37%85,['#ef6f8e','#6c8cf0','#86c96a','#f0b866','#ab8ce6'][k%5],t/110+k,fwd?1:-1,1,.85)])}
+ const me=m.me,kin=(x,y,f,c,mv)=>{if(f)walkers.push([y-2,()=>person(x-24,y-2,'#e6789a',t/150,1,mv,.95)]);if(f>1)walkers.push([y+3,()=>person(x+22,y+3,c,t/110,1,mv,.6)])};
+ if(me&&!me.dead)kin(m.x,m.y,me.fam,me.s?R:L,moving);for(const o of others())if(!o.dead)kin(o.x,o.y,o.fam,o.s?R:L,1);
+ walkers.push([m.y,()=>{if(me?.dead){box(m.x-11,m.y-30,22,30,'#8d93a8',11);text('RIP',m.x,m.y-13,'#222',9);return}person(m.x,m.y,me?me.s?R:L:'#e8413c',step*1.3,face,moving,1.2,1);text(me?me.n+' (you)':'YOU',m.x,m.y-76,'#fff',10);if(me){box(m.x-16,m.y-72,32,4,'#0008',2);box(m.x-16,m.y-72,.32*me.hp,4,me.hp>35?'#6fdc8c':'#ff7a6b',2)}}]);
+ for(const p of peers){const o=p.sameTab?null:clean(p.presence?.pl);if(o)walkers.push([o.y,()=>{if(o.dead){box(o.x-11,o.y-30,22,30,'#8d93a8',11);text('RIP '+o.n,o.x,o.y-34,'#fff',9);return}person(o.x,o.y,o.s?R:L,t/180,1,0,1.1,1);text(o.n,o.x,o.y-72,o.s?R:L,10);box(o.x-16,o.y-68,.32*o.hp,4,o.hp>35?'#6fdc8c':'#ff7a6b',2)}])}
+ walkers.sort((a,b)=>a[0]-b[0]).forEach(w=>w[1]());
+ line('#ffffff55',3,750,70,750,240);box(712,66,76,22,'#141a30',6);text('◀ LEFT | RIGHT ▶',750,81,'#fff',8);
+ fx=fx.filter(f=>f.q<1);for(const f of fx){f.q+=dt/900;const q=Math.min(1,f.q),x=f.x+(f.tx-f.x)*q,y=f.y+(f.ty-f.y)*q-Math.sin(q*Math.PI)*50;dot(x,y,8,f.c);text(f.l,x,y-12,'#fff',11)}
+ // minimap
+ const mx=cam+vw-118;box(mx,8,110,18,'#141a30cc',6);box(mx+5,13,50,8,L,3);box(mx+55,13,50,8,R,3);dot(mx+5+m.x/WID*100,17,4,'#fff');
+}
+function tab(market){open=market;key={};hold=[0,0];document.querySelector('main').classList.toggle('mk',market);
+ $('tabs').children[0].setAttribute('aria-pressed',market);$('tabs').children[1].setAttribute('aria-pressed',!market);
+ paused=market;$('pause').textContent=market?'Resume':'Pause';if(market){near=-2}}
+const nav=document.createElement('nav');nav.id='tabs';nav.innerHTML='<button>Live market</button><button>Season game</button>';
+document.querySelector('header').after(nav);document.querySelector('main').appendChild($('market'));
+nav.onclick=e=>{const i=[...nav.children].indexOf(e.target);if(i>=0)tab(!i)};
+$('new').addEventListener('click',()=>near=-2);
+tab(true);
+let last=0;requestAnimationFrame(function f(now){const dt=Math.min(50,now-last);last=now;if(open)draw(matchMedia('(prefers-reduced-motion:reduce)').matches?0:now,dt);requestAnimationFrame(f)});
+})();
+</script>
+</body>
+</html>
