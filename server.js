@@ -17,7 +17,7 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(path.join(__dirname, 'public', file[0])).pipe(res);
 });
 
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 2048 });
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
 const rooms = new Map(); // name -> Set of sockets
 const dirty = new Set();
 
