@@ -303,6 +303,8 @@ main.mk>:not(header):not(#tabs):not(#market){display:none!important}main.mk head
 #market .big{min-height:52px;font-weight:700;text-align:center}#act>button{width:100%;margin-top:8px}#act p{margin:8px 0 0;color:var(--mute)}
 .row{display:grid;grid-template-columns:48px 1fr auto;gap:8px;padding:6px 0;border-top:1px solid var(--line)}.row em{font-style:normal;color:var(--mute)}
 summary{cursor:pointer;font-weight:700}
+#talk input{flex:1;min-width:0;font:inherit;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}#say{display:flex;gap:6px;margin-top:8px}#log p{margin:2px 0}
+.give{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:6px}
 #life{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin-top:8px}#life p{margin:4px 0;color:var(--mute)}#life input{font:inherit;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);max-width:100%}
 #shop{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin-top:8px}#shop p{margin:4px 0 8px;color:var(--mute)}
 #shop dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0 0 8px;font-size:13px}#shop dt{color:var(--mute)}#shop dd{margin:0}
@@ -312,6 +314,9 @@ summary{cursor:pointer;font-weight:700}
 <canvas id="mcv" tabindex="0" role="application" aria-label="Marketplace. Walk with arrow keys or tap."></canvas>
 <div id="lobby" class="card"></div>
 <div id="act"></div>
+<div id="talk" class="card" hidden><h3>Chat</h3><div id="log" aria-live="polite"></div>
+<div class="pad"><button data-say="Need food!">Need food!</button><button data-say="Help me!">Help me!</button><button data-say="Thank you 🙏">Thank you 🙏</button><button data-say="My side is better 😄">My side is better 😄</button></div>
+<form id="say"><input id="msg" maxlength="60" placeholder="Type a message" aria-label="Message" autocomplete="off"><button class="primary">Send</button></form></div>
 <div id="roster" class="card"></div>
 <details class="card"><summary>Explore the market and compare prices</summary>
 <div class="pad"><button data-hold="-1,0" aria-label="Walk left">◀</button><button data-hold="0,-1" aria-label="Walk up">▲</button><button data-hold="0,1" aria-label="Walk down">▼</button><button data-hold="1,0" aria-label="Walk right">▶</button></div>
@@ -403,18 +408,21 @@ function go(i,d){target={x:P[i].x,y:255};pending={i,d}}
 const set=(id,k,html)=>{const el=$(id);if(el.dataset.k!==k){el.dataset.k=k;el.innerHTML=html()}};
 const bar=(v,c)=>`<span class="track"><i style="width:${v}%;background:${c}"></i></span>`;
 function life(){
- const m=M();sync(m);const me=m.me,now=Date.now(),o=others(),on=playing(m);
+ const m=M();sync(m);inbox(m);const me=m.me,now=Date.now(),o=others(),on=playing(m);
  const lurk=peers.filter(p=>!p.sameTab&&p.kind!=='agent'&&!p.presence?.pl).length;
  if(pending&&near===pending.i){const{i,d}=pending;pending=null;act(i,d)}
- const roster=(me?[{n:me.n+' (you)',s:me.s,rd:me.ready,d:me.days,hp:me.hp,dead:!!me.dead,fam:me.fam}]:[]).concat(o);
- set('roster',JSON.stringify([roster.map(p=>[p.n,p.s,p.rd,p.dead,p.d,p.hp,p.fam]),!!m.start,!!room,lurk,o.length]),()=>
-  `<h3>${m.start?'Players':'Waiting room'} · ${roster.length}</h3>`+(roster.map(p=>`<div class="row"><b style="color:${p.s?R:L}">${p.s?'Right':'Left'}</b><span>${esc(p.n)}${p.fam?' · family of '+(p.fam+1):''}</span><em>${p.dead?'did not survive':m.start?`day ${p.d+1} · ${p.hp} health`:p.rd?'ready ✓':'choosing'}</em></div>`).join('')||'<p>Nobody has joined yet.</p>')+(!room?'<p>Not connected to the game server. Reload the page.</p>':`<p>Connected. ${lurk?lurk+' here but not joined yet: ask them to enter a name and pick a side.':o.length?'':'No friend has connected yet.'}</p>`));
+ const roster=(me?[{n:me.n+' (you)',s:me.s,rd:me.ready,d:me.days,hp:me.hp,dead:!!me.dead,fam:me.fam,me:true}]:[]).concat(o).sort((a,b)=>a.dead-b.dead||b.d-a.d||b.hp-a.hp);
+ const help=p=>on&&!p.me&&!p.dead&&p.id?`<div class="give"><button data-give="money" data-to="${esc(p.id)}" ${m.cash<100?'disabled':''}>Send ₹100</button><button data-give="meal" data-to="${esc(p.id)}" ${m.cash<120?'disabled':''}>Share a meal ₹120</button></div>`:'';
+ set('roster',JSON.stringify([roster.map(p=>[p.n,p.s,p.rd,p.dead,p.d,p.hp,p.fam]),!!m.start,!!room,lurk,o.length,on,m.cash>=100,m.cash>=120]),()=>
+  `<h3>${m.start?'Players':'Waiting room'} · ${roster.length}</h3>`+(roster.map(p=>`<div class="row"><b style="color:${p.s?R:L}">${p.s?'Right':'Left'}</b><span>${esc(p.n)}${p.fam?' · family of '+(p.fam+1):''}</span><em>${p.dead?'did not survive':m.start?`day ${p.d+1} · ${p.hp} health`:p.rd?'ready ✓':'choosing'}</em>${help(p)}</div>`).join('')||'<p>Nobody has joined yet.</p>')+(!room?'<p>Not connected to the game server. Reload the page.</p>':`<p>Connected. ${lurk?lurk+' here but not joined yet: ask them to enter a name and pick a side.':o.length?'':'No friend has connected yet.'}</p>`));
  if(!me)set('lobby','join',()=>`<h3>Join the market</h3><input id="nick" maxlength="12" placeholder="Your name" aria-label="Your name"><p>Pick your system. You can’t switch in this life.</p><div class="two"><button data-side="0" style="border-color:${L}"><b style="color:${L}">Left</b>Fixed food price, free clinic, safety net, free school</button><button data-side="1" style="border-color:${R}"><b style="color:${R}">Right</b>Higher pay, savings earn, insurance, family shop</button></div>`);
- else if(me.dead)set('lobby','dead'+me.days,()=>`<h3 style="color:var(--down)">You did not survive</h3><p>You lasted ${me.days} days. A ${me.dead.toLowerCase()} was the last blow. Your system helped you ${me.helps} times.</p><button class="primary big" data-again>Start a new life</button>`);
+ else if(me.dead)set('lobby','dead'+me.days,()=>`<h3 style="color:var(--down)">You did not survive</h3><p>You lasted ${me.days} days. A ${me.dead.toLowerCase()} was the last blow. Your system helped you ${me.helps} times, your friends ${me.friends||0} times. You helped others ${me.given||0} times.</p><button class="primary big" data-again>Start a new life</button>`);
  else if(!m.start){const w=o.filter(p=>!p.dead);set('lobby',`wait${me.ready}${w.length}`,()=>`<h3>${me.ready?'You’re ready':'Joined. Ready?'}</h3><p>${w.length?'The game starts when everyone here is ready.':'Waiting for friends. It starts when they join and everyone is ready.'}</p><div class="two"><button class="primary big" data-ready>${me.ready?'Not ready':'I’m ready'}</button><button class="big" data-solo>Start without waiting</button></div>`)}
  else set('lobby','',()=>'');
  $('lobby').hidden=!$('lobby').innerHTML;
  const left=m.start?Math.max(0,Math.ceil((now<m.start?m.start-now:DAY-(now-m.start)%DAY)/1000)):0,ev=evOf(m.day);
+ $('talk').hidden=!me;
+ set('log',JSON.stringify(m.log||[]),()=>(m.log||[]).map(l=>`<p><b>${esc(l.n)}</b> ${esc(l.text)}</p>`).join('')||'<p>Say hi to your friends.</p>');
  set('status',JSON.stringify([!!me,me?.hp,m.cash,m.day,on,!!m.start,left]),()=>!me?'<b>Two streets, live</b><span>Join below</span>':!m.start?'<b>Waiting for friends</b><span>Walk around while you wait</span>':now<m.start?`<b>Starting in ${left}…</b><span>Get ready</span>`:`<b>Day ${me.days+1} · ${ev[0]}</b><span>next day in ${left}s</span>${bar(left/45*100,'#ffd666')}<span>♥ ${me.hp} health</span><span>${rs(m.cash)}</span>${bar(me.hp,me.hp>35?'#6fdc8c':'#ff7a6b')}`);
  if(!on)return set('act','off',()=>'');
  const s=me.s,pay=Math.round((s?220:200)*ev[s?3:4]),pr=meal(s,m.day),canFam=!me.fam&&me.days>=2&&m.cash>=500,canKid=me.fam===1&&me.days-me.since>=2&&m.cash>=300;
@@ -434,17 +442,33 @@ $('lobby').onclick=e=>{const b=e.target.closest('button');if(!b)return;const m=M
  else if('ready'in b.dataset)m.me.ready=!m.me.ready;
  else if('solo'in b.dataset)begin(m);
  else if('again'in b.dataset){S.mk=fresh();near=-2;pending=null;room?.presence({pl:null}).catch(()=>{})}life()};
-const clean=o=>o&&typeof o==='object'&&Number.isFinite(o.x)&&Number.isFinite(o.y)?{x:Math.max(0,Math.min(WID,o.x)),y:Math.max(255,Math.min(345,o.y)),s:o.s?1:0,n:String(o.n||'Player').slice(0,12),hp:Math.max(0,Math.min(100,+o.hp||0)),d:Math.max(0,+o.d|0),dead:!!o.dead,rd:!!o.rd,st:Number.isFinite(o.st)?o.st:0,fam:o.fam===1||o.fam===2?o.fam:0}:null;
+const uid=()=>Math.random().toString(36).slice(2,9);
+function say(text){const m=M(),me=m.me;text=text.trim().slice(0,60);if(!me||!text)return;me.id??=uid();me.msg={k:uid(),text,at:Date.now()};log(m,me.n,text);sent=0}
+function log(m,n,text){m.log=[...(m.log||[]),{n,text}].slice(-6)}
+const GIFT={money:[100,0,'₹100'],meal:[120,20,'a meal']}; // [cost, health, label]
+function give(to,kind){const m=M(),me=m.me,g=GIFT[kind],who=others().find(p=>p.id===to);if(!g||!who||who.dead||!playing(m)||m.cash<g[0])return;
+ me.id??=uid();m.cash-=g[0];me.gifts=[...(me.gifts||[]),{k:uid(),to,kind}].slice(-4);me.given=(me.given||0)+1;say(`Sent ${g[2]} to ${who.n}`)}
+function inbox(m){const me=m.me;if(!me)return;m.seen??={};
+ for(const o of others()){
+  if(o.msg&&!m.seen[o.msg.k]){m.seen[o.msg.k]=1;if(Date.now()-o.msg.at<2e4)log(m,o.n,o.msg.text)}
+  if(!me.dead)for(const f of o.gifts){const g=GIFT[f.kind];if(f.to!==me.id||!g||m.seen[f.k])continue;m.seen[f.k]=1;
+   if(f.kind==='money')m.cash+=g[0];else me.hp=Math.min(100,me.hp+g[1]);me.friends=(me.friends||0)+1;me.last=`${o.n} sent you ${g[2]}.`}}}
+const clean=o=>o&&typeof o==='object'&&Number.isFinite(o.x)&&Number.isFinite(o.y)?{x:Math.max(0,Math.min(WID,o.x)),y:Math.max(255,Math.min(345,o.y)),s:o.s?1:0,n:String(o.n||'Player').slice(0,12),hp:Math.max(0,Math.min(100,+o.hp||0)),d:Math.max(0,+o.d|0),dead:!!o.dead,rd:!!o.rd,st:Number.isFinite(o.st)?o.st:0,fam:o.fam===1||o.fam===2?o.fam:0,id:String(o.id||'').slice(0,9),
+ msg:o.msg&&typeof o.msg.text==='string'?{k:String(o.msg.k).slice(0,9),text:o.msg.text.slice(0,60),at:+o.msg.at||0}:null,
+ gifts:Array.isArray(o.gifts)?o.gifts.slice(0,4).filter(f=>f&&typeof f==='object').map(f=>({k:String(f.k).slice(0,9),to:String(f.to),kind:String(f.kind)})):[]}:null;
 function who(){}
 (async()=>{try{room=await window.claude?.use?.('room');if(room){room.presence({here:1}).catch(()=>{});room.onPeers(c=>{peers=c.peers;who()},()=>{room=null;peers=[];who()});who()}}catch{room=null}})();
-function share(m){if(!room||!m.me||performance.now()-sent<100)return;sent=performance.now();const me=m.me;room.presence({pl:{x:Math.round(m.x),y:Math.round(m.y),s:me.s,n:me.n,hp:me.hp,d:me.days,dead:!!me.dead,rd:!!me.ready,st:m.start,fam:me.fam}}).catch(()=>{})}
+function share(m){if(!room||!m.me||performance.now()-sent<100)return;sent=performance.now();const me=m.me;room.presence({pl:{x:Math.round(m.x),y:Math.round(m.y),s:me.s,n:me.n,hp:me.hp,d:me.days,dead:!!me.dead,rd:!!me.ready,st:m.start,fam:me.fam,id:me.id??=uid(),msg:me.msg,gifts:me.gifts}}).catch(()=>{})}
+$('say').onsubmit=e=>{e.preventDefault();say($('msg').value);$('msg').value=''};
+$('talk').onclick=e=>{const b=e.target.closest('[data-say]');if(b)say(b.dataset.say)};
+$('roster').onclick=e=>{const b=e.target.closest('[data-give]');if(b)give(b.dataset.to,b.dataset.give)};
 $('goto').innerHTML=P.map((p,i)=>`<button data-go="${i}" style="border-color:${p.s?R:L}">${p.n}</button>`).join('');
 $('goto').onclick=e=>{const b=e.target.closest('[data-go]');if(b)target={x:P[+b.dataset.go].x,y:255}};
 document.querySelectorAll('[data-hold]').forEach(b=>{const v=b.dataset.hold.split(',').map(Number),on=e=>{e.preventDefault();hold=v;target=null},off=()=>hold=[0,0];
  b.onpointerdown=on;b.onpointerup=b.onpointerleave=b.onpointercancel=off;b.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')on(e)};b.onkeyup=b.onblur=off});
 const K={ArrowLeft:[-1,0],a:[-1,0],ArrowRight:[1,0],d:[1,0],ArrowUp:[0,-1],w:[0,-1],ArrowDown:[0,1],s:[0,1]};
 let open=false;
-addEventListener('keydown',e=>{const k=e.key.length>1?e.key:e.key.toLowerCase();if(open&&K[k]&&!e.ctrlKey&&!e.metaKey){key[k]=1;target=null;e.preventDefault()}});
+addEventListener('keydown',e=>{const k=e.key.length>1?e.key:e.key.toLowerCase();if(open&&K[k]&&!e.target.closest?.('input')&&!e.ctrlKey&&!e.metaKey){key[k]=1;target=null;e.preventDefault()}});
 addEventListener('keyup',e=>{delete key[e.key.length>1?e.key:e.key.toLowerCase()]});addEventListener('blur',()=>{key={};hold=[0,0]});
 const cv=$('mcv');let cam=0,vw=600;
 cv.onpointerdown=e=>{const r=cv.getBoundingClientRect();target={x:cam+(e.clientX-r.left)/r.width*vw,y:Math.max(255,(e.clientY-r.top)/r.height*HGT)};cv.focus({preventScroll:true})};
@@ -499,6 +523,10 @@ function draw(t,dt){
  walkers.push([m.y,()=>{if(me?.dead){box(m.x-11,m.y-30,22,30,'#8d93a8',11);text('RIP',m.x,m.y-13,'#222',9);return}person(m.x,m.y,me?me.s?R:L:'#e8413c',step*1.3,face,moving,1.2,1);text(me?me.n+' (you)':'YOU',m.x,m.y-76,'#fff',10);if(me){box(m.x-16,m.y-72,32,4,'#0008',2);box(m.x-16,m.y-72,.32*me.hp,4,me.hp>35?'#6fdc8c':'#ff7a6b',2)}}]);
  for(const p of peers){const o=p.sameTab?null:clean(p.presence?.pl);if(o)walkers.push([o.y,()=>{if(o.dead){box(o.x-11,o.y-30,22,30,'#8d93a8',11);text('RIP '+o.n,o.x,o.y-34,'#fff',9);return}person(o.x,o.y,o.s?R:L,t/180,1,0,1.1,1);text(o.n,o.x,o.y-72,o.s?R:L,10);box(o.x-16,o.y-68,.32*o.hp,4,o.hp>35?'#6fdc8c':'#ff7a6b',2)}])}
  walkers.sort((a,b)=>a[0]-b[0]).forEach(w=>w[1]());
+ // speech bubbles and the new-day banner
+ const bubble=(x,y,q)=>{if(!q||Date.now()-q.at>6000)return;g.font="700 11px 'DM Sans',system-ui";const w=g.measureText(q.text).width+16;box(x-w/2,y-104,w,21,'#fff',10);text(q.text,x,y-90,'#141a30')};
+ if(me)bubble(m.x,m.y,me.msg);for(const o of others())bubble(o.x,o.y,o.msg);
+ if(m.start&&Date.now()>=m.start&&(Date.now()-m.start)%DAY<3500){const e=evOf(m.day),w=Math.min(vw-20,260),x=cam+vw/2;box(x-w/2,32,w,40,'#141a30e8',12);text(e[0],x,49,'#ffd666',14);text(e[1],x,64,'#fff',10)}
  line('#ffffff55',3,750,70,750,240);box(712,66,76,22,'#141a30',6);text('◀ LEFT | RIGHT ▶',750,81,'#fff',8);
  fx=fx.filter(f=>f.q<1);for(const f of fx){f.q+=dt/900;const q=Math.min(1,f.q),x=f.x+(f.tx-f.x)*q,y=f.y+(f.ty-f.y)*q-Math.sin(q*Math.PI)*50;dot(x,y,8,f.c);text(f.l,x,y-12,'#fff',11)}
  // minimap
