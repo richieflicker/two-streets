@@ -340,7 +340,7 @@ const P=[ // x, side, name, sells, role, facts
 {x:1390,s:1,n:'Farm supermarket',g:[2,3],f:['Owner','A private company','Price','Set by supply and demand','Profit','Goes to shareholders','Limit','None, but each buy raises the price']}];
 const fresh=()=>({x:750,y:290,cash:600,day:0,start:0,me:null,news:'',price:BASE.slice(),sup:1,quota:[3,3,3,3],
  bag:[[0,0,0,0],[0,0,0,0]],cost:[[0,0,0,0],[0,0,0,0]],t:[{spent:0,sales:0,used:0,plates:0,free:0},{spent:0,sales:0,used:0,plates:0,free:0}]});
-const DAY=45000,dayNo=()=>S.mk?.start?Math.max(0,Math.floor((Date.now()-S.mk.start)/DAY)):0;
+const DAY=45000,SEASON=15,dayNo=()=>S.mk?.start?Math.max(0,Math.floor((Date.now()-S.mk.start)/DAY)):0;
 // the same event for everyone on the same day: [name, text, right meal price, right pay, left pay]
 const EV=[['Normal day','Work, eat, save.',1,1,1],['Normal day','Work, eat, save.',1,1,1],['Boom','Business is flying.',1,2,1.2],['Drought','Food is short.',2.2,1,1],['Fever wave','Many fall sick.',1,1,1],['Job cuts','Work dries up.',1,0,.7],['Flood','Homes and savings are hit.',1.2,1,1],['Fuel strike','Deliveries stall.',1.6,1,1]];
 const hash=n=>{let x=Math.imul(n^0x5bd1e995,2654435761);return((x^x>>>15)>>>0)},evOf=d=>EV[d?hash(d+Math.floor((S.mk?.start||0)/1000))%EV.length:0];
@@ -363,11 +363,14 @@ function newDay(m){const d=dayNo(),me=m.me,e=evOf(d),s=me?.s;
  if(e[0]==='Flood'){const loss=Math.round(m.cash*(s?(me.ins?0:.3):.15));m.cash-=loss;if(!s){me.helps++;say.push(`The public fund covered half. You lost ${rs(loss)}.`)}else if(me.ins){me.helps++;say.push('Your private insurance covered everything.')}else say.push(`Uninsured: you lost ${rs(loss)}.`);me.ins=false}
  if(s&&m.cash>=1500){const i=Math.min(300,Math.round(m.cash*.04));m.cash+=i;say.push(`Your savings earned ${rs(i)}.`)}
  if(!s&&me.hp<=35&&m.cash<120){me.hp+=30;me.helps++;say.push('The safety net gave you a free meal.')}
- family(me,m,say);me.hp=Math.min(100,me.hp);
+ family(me,m,say);
+ if(me.shop){const base=me.s0?(me.founder?160:90):120,pay=Math.round(e[0]==='Flood'?0:e[0]==='Job cuts'?base/2:base);m.cash+=pay;say.push(pay?`Your shop with ${me.shop} paid ${rs(pay)}.`:'The flood shut your shop today.')}
+me.hp=Math.min(100,me.hp);
  me.last=say.join(' ');
  if(me.hp<=0){me.hp=0;me.dead=e[0]}
 }
-const M=()=>{S.mk??=fresh();const m=S.mk;if(m.start&&Date.now()>=m.start&&m.day!==dayNo())newDay(m);return m},rs=v=>'₹'+Math.round(v).toLocaleString('en-IN');
+const M=()=>{S.mk??=fresh();const m=S.mk;if(m.start&&Date.now()>=m.start&&m.day!==Math.min(SEASON,dayNo())&&dayNo()<=SEASON)newDay(m);
+ if(m.start&&dayNo()>=SEASON)m.over=true;return m},rs=v=>'₹'+Math.round(v).toLocaleString('en-IN');
 let near=-1,target=null,key={},hold=[0,0],face=1,step=0,fx=[],lastKey='';
 const near_=m=>P.findIndex(p=>Math.abs(m.x-p.x)<70&&m.y<275);
 function panel(){
@@ -396,10 +399,11 @@ function act(i,d){const m=M(),p=P[i],me=m.me;if(!p||!playing(m))return;const s=p
   fx.push({x:p.x,y:200,tx:p.x,ty:60,q:0,c:'#ffd666',l:'+'+rs(1000-used)});m.news=`Ingredients cost ${rs(used)}. ${share>0?rs(share)+' went to free meals.':'No surplus for free meals.'}`}
  panel()}
 let peers=[],room=null,sent=0;
-const playing=m=>!!(m.me&&!m.me.dead&&m.start&&Date.now()>=m.start);
+const score=me=>me.days*10+Math.floor((me.cash||0)/100)+((me.friends||0)+(me.given||0))*20+(me.fam||0)*30+(me.shop?40:0);
+const playing=m=>!!(m.me&&!m.me.dead&&!m.over&&m.start&&Date.now()>=m.start);
 const others=()=>peers.filter(p=>!p.sameTab).map(p=>clean(p.presence?.pl)).filter(Boolean);
 function sync(m){const me=m.me;if(!me||me.dead)return;const now=Date.now(),o=others(),
- st=Math.min(...o.filter(p=>!p.dead&&p.st>now-216e5&&p.st<now+1e4).map(p=>p.st));
+ st=Math.min(...o.filter(p=>!p.dead&&p.st>now-DAY*SEASON&&p.st<now+1e4).map(p=>p.st));
  if(isFinite(st)&&(!m.start||now<m.start&&st<m.start)){m.start=st;m.day=st>now?0:dayNo();return}
  if(!m.start){const wait=o.filter(p=>!p.dead);if(me.ready&&wait.length&&wait.every(p=>p.rd))begin(m)}}
 function begin(m){m.start=Date.now()+5000;m.day=0}
@@ -408,32 +412,35 @@ function go(i,d){target={x:P[i].x,y:255};pending={i,d}}
 const set=(id,k,html)=>{const el=$(id);if(el.dataset.k!==k){el.dataset.k=k;el.innerHTML=html()}};
 const bar=(v,c)=>`<span class="track"><i style="width:${v}%;background:${c}"></i></span>`;
 function life(){
- const m=M();sync(m);inbox(m);const me=m.me,now=Date.now(),o=others(),on=playing(m);
+ const m=M();sync(m);inbox(m);social(m);const me=m.me,now=Date.now(),o=others(),on=playing(m);
  const lurk=peers.filter(p=>!p.sameTab&&p.kind!=='agent'&&!p.presence?.pl).length;
  if(pending&&near===pending.i){const{i,d}=pending;pending=null;act(i,d)}
- const roster=(me?[{n:me.n+' (you)',s:me.s,rd:me.ready,d:me.days,hp:me.hp,dead:!!me.dead,fam:me.fam,me:true}]:[]).concat(o).sort((a,b)=>a.dead-b.dead||b.d-a.d||b.hp-a.hp);
- const help=p=>on&&!p.me&&!p.dead&&p.id?`<div class="give"><button data-give="money" data-to="${esc(p.id)}" ${m.cash<100?'disabled':''}>Send ₹100</button><button data-give="meal" data-to="${esc(p.id)}" ${m.cash<120?'disabled':''}>Share a meal ₹120</button></div>`:'';
- set('roster',JSON.stringify([roster.map(p=>[p.n,p.s,p.rd,p.dead,p.d,p.hp,p.fam]),!!m.start,!!room,lurk,o.length,on,m.cash>=100,m.cash>=120]),()=>
-  `<h3>${m.start?'Players':'Waiting room'} · ${roster.length}</h3>`+(roster.map(p=>`<div class="row"><b style="color:${p.s?R:L}">${p.s?'Right':'Left'}</b><span>${esc(p.n)}${p.fam?' · family of '+(p.fam+1):''}</span><em>${p.dead?'did not survive':m.start?`day ${p.d+1} · ${p.hp} health`:p.rd?'ready ✓':'choosing'}</em>${help(p)}</div>`).join('')||'<p>Nobody has joined yet.</p>')+(!room?'<p>Not connected to the game server. Reload the page.</p>':`<p>Connected. ${lurk?lurk+' here but not joined yet: ask them to enter a name and pick a side.':o.length?'':'No friend has connected yet.'}</p>`));
+ const roster=(me?[{n:me.n+' (you)',s:me.s,rd:me.ready,d:me.days,hp:me.hp,dead:!!me.dead,fam:me.fam,me:true,sc:score({...me,cash:m.cash})}]:[]).concat(o).sort((a,b)=>a.dead-b.dead||b.d-a.d||b.hp-a.hp);
+ const help=p=>on&&!p.me&&!p.dead&&p.id?`<div class="give"><button data-give="money" data-to="${esc(p.id)}" ${m.cash<100?'disabled':''}>Send ₹100</button><button data-give="meal" data-to="${esc(p.id)}" ${m.cash<120?'disabled':''}>Share a meal ₹120</button>${m.me.shop?'':p.offer?.to===m.me.id?`<button class="primary" data-give="accept" data-to="${esc(p.id)}" ${m.cash<300?'disabled':''}>Accept shop ₹300</button>`:`<button data-give="offer" data-to="${esc(p.id)}" ${m.cash<300?'disabled':''}>Open a shop together ₹300</button>`}</div>`:'';
+ set('roster',JSON.stringify([roster.map(p=>[p.n,p.s,p.rd,p.dead,p.d,p.hp,p.fam]),!!m.start,!!room,lurk,o.length,on,m.cash>=100,m.cash>=120,m.cash>=300,me?.shop,o.map(p=>p.offer?.to)]),()=>
+  `<h3>${m.start?'Players':'Waiting room'} · ${roster.length}</h3>`+(roster.map(p=>`<div class="row"><b style="color:${p.s?R:L}">${p.s?'Right':'Left'}</b><span>${esc(p.n)}${p.fam?' · family of '+(p.fam+1):''}</span><em>${p.dead?'did not survive':m.start?`day ${p.d+1} · ${p.hp} health · ${p.sc} pts`:p.rd?'ready ✓':'choosing'}</em>${help(p)}</div>`).join('')||'<p>Nobody has joined yet.</p>')+(!room?'<p>Not connected to the game server. Reload the page.</p>':`<p>Connected. ${lurk?lurk+' here but not joined yet: ask them to enter a name and pick a side.':o.length?'':'No friend has connected yet.'}</p>`));
  if(!me)set('lobby','join',()=>`<h3>Join the market</h3><input id="nick" maxlength="12" placeholder="Your name" aria-label="Your name"><p>Pick your system. You can’t switch in this life.</p><div class="two"><button data-side="0" style="border-color:${L}"><b style="color:${L}">Left</b>Fixed food price, free clinic, safety net, free school</button><button data-side="1" style="border-color:${R}"><b style="color:${R}">Right</b>Higher pay, savings earn, insurance, family shop</button></div>`);
  else if(me.dead)set('lobby','dead'+me.days,()=>`<h3 style="color:var(--down)">You did not survive</h3><p>You lasted ${me.days} days. A ${me.dead.toLowerCase()} was the last blow. Your system helped you ${me.helps} times, your friends ${me.friends||0} times. You helped others ${me.given||0} times.</p><button class="primary big" data-again>Start a new life</button>`);
+ else if(m.over){m.final??=roster.map(p=>({n:p.n,s:p.s,sc:p.sc,dead:p.dead})).sort((a,b)=>b.sc-a.sc);set('lobby','over'+m.final.length,()=>{const avg=s=>{const a=m.final.filter(p=>p.s===s);return a.length?Math.round(a.reduce((t,p)=>t+p.sc,0)/a.length):'—'};return`<h3>Season over</h3>${m.final.map((p,i)=>`<div class="row"><b style="color:${p.s?R:L}">${['🥇','🥈','🥉'][i]||i+1}</b><span>${esc(p.n)}</span><em>${p.sc} pts${p.dead?' · did not survive':''}</em></div>`).join('')}<p>Average points: Left ${avg(0)}, Right ${avg(1)}. One game shows how your group played, not which system is better.</p><button class="primary big" data-again>Play again</button>`})}
  else if(!m.start){const w=o.filter(p=>!p.dead);set('lobby',`wait${me.ready}${w.length}`,()=>`<h3>${me.ready?'You’re ready':'Joined. Ready?'}</h3><p>${w.length?'The game starts when everyone here is ready.':'Waiting for friends. It starts when they join and everyone is ready.'}</p><div class="two"><button class="primary big" data-ready>${me.ready?'Not ready':'I’m ready'}</button><button class="big" data-solo>Start without waiting</button></div>`)}
  else set('lobby','',()=>'');
  $('lobby').hidden=!$('lobby').innerHTML;
  const left=m.start?Math.max(0,Math.ceil((now<m.start?m.start-now:DAY-(now-m.start)%DAY)/1000)):0,ev=evOf(m.day);
  $('talk').hidden=!me;
  set('log',JSON.stringify(m.log||[]),()=>(m.log||[]).map(l=>`<p><b>${esc(l.n)}</b> ${esc(l.text)}</p>`).join('')||'<p>Say hi to your friends.</p>');
- set('status',JSON.stringify([!!me,me?.hp,m.cash,m.day,on,!!m.start,left]),()=>!me?'<b>Two streets, live</b><span>Join below</span>':!m.start?'<b>Waiting for friends</b><span>Walk around while you wait</span>':now<m.start?`<b>Starting in ${left}…</b><span>Get ready</span>`:`<b>Day ${me.days+1} · ${ev[0]}</b><span>next day in ${left}s</span>${bar(left/45*100,'#ffd666')}<span>♥ ${me.hp} health</span><span>${rs(m.cash)}</span>${bar(me.hp,me.hp>35?'#6fdc8c':'#ff7a6b')}`);
+ set('status',JSON.stringify([!!me,me?.hp,m.cash,m.day,on,!!m.start,left,!!m.over]),()=>!me?'<b>Two streets, live</b><span>Join below</span>':!m.start?'<b>Waiting for friends</b><span>Walk around while you wait</span>':now<m.start?`<b>Starting in ${left}…</b><span>Get ready</span>`:m.over?'<b>Season over</b><span>See the results below</span>':`<b>Day ${me.days+1}/${SEASON} · ${ev[0]}</b><span>next day in ${left}s</span>${bar(left/45*100,'#ffd666')}<span>♥ ${me.hp} health</span><span>${rs(m.cash)}</span>${bar(me.hp,me.hp>35?'#6fdc8c':'#ff7a6b')}`);
  if(!on)return set('act','off',()=>'');
- const s=me.s,pay=Math.round((s?220:200)*ev[s?3:4]),pr=meal(s,m.day),canFam=!me.fam&&me.days>=2&&m.cash>=500,canKid=me.fam===1&&me.days-me.since>=2&&m.cash>=300;
- set('act',JSON.stringify([me.worked,me.ate,me.ins,m.cash,m.day,me.fam,canFam,canKid,me.last,m.news]),()=>
+ const s=me.s,pay=Math.round((s?220:200)*ev[s?3:4]),pr=meal(s,m.day),canFam=!me.fam&&me.days>=2&&m.cash>=500,canKid=me.fam===1&&me.days-me.since>=2&&m.cash>=300,near1=me.fived!==m.day&&o.find(p=>!p.dead&&p.id&&Math.hypot(p.x-m.x,p.y-m.y)<90);
+ set('act',JSON.stringify([me.worked,me.ate,me.ins,m.cash,m.day,me.fam,canFam,canKid,me.last,m.news,near1&&near1.id,me.shop]),()=>
   `<div class="two"><button class="big${!me.worked&&pay?' primary':''}" data-do="work" ${me.worked||!pay?'disabled':''}>${me.worked?'Worked ✓':pay?`Work · earn ${rs(pay)}`:'No work today'}</button><button class="big${me.worked&&!me.ate?' primary':''}" data-do="eat" ${me.ate||m.cash<pr?'disabled':''}>${me.ate?'Fed ✓':`Eat · ${rs(pr)}`}</button></div>`+
   (s?`<button data-do="ins" ${me.ins||m.cash<150?'disabled':''}>${me.ins?'Flood insured ✓':'Flood insurance ₹150'}</button>`:'')+
+  (near1?`<button class="big" data-do="five" data-to="${esc(near1.id)}">🙌 High-five ${esc(near1.n)} · +5 health each</button>`:'')+
   (canFam?'<button class="big" data-do="fam">💍 Start a family · ₹500</button>':'')+(canKid?'<button class="big" data-do="kid">👶 Have a child · ₹300</button>':'')+
-  `<p>${me.last||m.news||'Tap Work, then Eat. Your character walks there.'}</p>`+(!me.fam&&!canFam?'<p>A family unlocks on day 3 with ₹500.</p>':''));
+  `<p>${me.last||m.news||'Tap Work, then Eat. Your character walks there.'}</p><p>${me.shop?`🏪 Shop with ${esc(me.shop)}: ${me.s0?'founder earns ₹160, partner ₹90':'₹120 each'} a day.`:'Open a shop with a friend for daily income. The founder’s side sets the split.'} Walk up to a friend to high-five.</p>`+(!me.fam&&!canFam?'<p>A family unlocks on day 3 with ₹500.</p>':''));
 }
 const esc=v=>String(v).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
-$('act').onclick=e=>{const d=e.target.closest('[data-do]')?.dataset.do,m=M(),me=m.me;if(!d||!playing(m))return;
+$('act').onclick=e=>{const b=e.target.closest('[data-do]'),d=b?.dataset.do,m=M(),me=m.me;if(!d||!playing(m))return;
+ if(d==='five'){five(b.dataset.to);return}
  if(d==='work')go(me.s?4:3,{work:''});else if(d==='eat')go(me.s?5:2,{eat:''});else if(d==='ins')go(4,{ins:''});
  else if(d==='fam'&&!me.fam&&m.cash>=500){m.cash-=500;me.fam=1;me.since=me.days;me.age=0;me.last='You have a partner now.'}
  else if(d==='kid'&&me.fam===1&&m.cash>=300){m.cash-=300;me.fam=2;me.last='Your child was born.'}};
@@ -453,15 +460,24 @@ function inbox(m){const me=m.me;if(!me)return;m.seen??={};
   if(o.msg&&!m.seen[o.msg.k]){m.seen[o.msg.k]=1;if(Date.now()-o.msg.at<2e4)log(m,o.n,o.msg.text)}
   if(!me.dead)for(const f of o.gifts){const g=GIFT[f.kind];if(f.to!==me.id||!g||m.seen[f.k])continue;m.seen[f.k]=1;
    if(f.kind==='money')m.cash+=g[0];else me.hp=Math.min(100,me.hp+g[1]);me.friends=(me.friends||0)+1;me.last=`${o.n} sent you ${g[2]}.`}}}
+function offer(to){const m=M(),me=m.me;if(!playing(m)||me.shop||m.cash<300)return;const p=others().find(o=>o.id===to);if(!p)return;me.offer={k:uid(),to};say(`${p.n}, open a shop with me?`)}
+function accept(from){const m=M(),me=m.me,p=others().find(o=>o.id===from);if(!playing(m)||me.shop||m.cash<300||p?.offer?.to!==me.id)return;m.cash-=300;me.shop=p.n;me.founder=false;me.s0=p.s;me.deal={k:p.offer.k,to:p.id};say('Deal! Our shop is open 🤝')}
+function five(to){const m=M(),me=m.me;if(!playing(m)||me.fived===m.day)return;me.fived=m.day;me.five={k:uid(),to};me.hp=Math.min(100,me.hp+5);say('🙌')}
+function social(m){const me=m.me;if(!playing(m))return;
+ for(const o of others()){
+  if(!me.shop&&me.offer&&o.deal?.k===me.offer.k&&o.deal.to===me.id){m.cash=Math.max(0,m.cash-300);me.shop=o.n;me.founder=true;me.s0=me.s;me.offer=null;me.last=`${o.n} joined your shop.`}
+  if(o.five?.to===me.id&&!m.seen[o.five.k]){m.seen[o.five.k]=1;me.hp=Math.min(100,me.hp+5);me.last=`${o.n} high-fived you: +5 health.`}}}
+const ref=v=>v&&typeof v==='object'?{k:String(v.k).slice(0,9),to:String(v.to).slice(0,9)}:null;
 const clean=o=>o&&typeof o==='object'&&Number.isFinite(o.x)&&Number.isFinite(o.y)?{x:Math.max(0,Math.min(WID,o.x)),y:Math.max(255,Math.min(345,o.y)),s:o.s?1:0,n:String(o.n||'Player').slice(0,12),hp:Math.max(0,Math.min(100,+o.hp||0)),d:Math.max(0,+o.d|0),dead:!!o.dead,rd:!!o.rd,st:Number.isFinite(o.st)?o.st:0,fam:o.fam===1||o.fam===2?o.fam:0,id:String(o.id||'').slice(0,9),
  msg:o.msg&&typeof o.msg.text==='string'?{k:String(o.msg.k).slice(0,9),text:o.msg.text.slice(0,60),at:+o.msg.at||0}:null,
+ offer:ref(o.offer),deal:ref(o.deal),five:ref(o.five),sc:Math.max(0,Math.min(99999,+o.sc|0)),
  gifts:Array.isArray(o.gifts)?o.gifts.slice(0,4).filter(f=>f&&typeof f==='object').map(f=>({k:String(f.k).slice(0,9),to:String(f.to),kind:String(f.kind)})):[]}:null;
 function who(){}
 (async()=>{try{room=await window.claude?.use?.('room');if(room){room.presence({here:1}).catch(()=>{});room.onPeers(c=>{peers=c.peers;who()},()=>{room=null;peers=[];who()});who()}}catch{room=null}})();
-function share(m){if(!room||!m.me||performance.now()-sent<100)return;sent=performance.now();const me=m.me;room.presence({pl:{x:Math.round(m.x),y:Math.round(m.y),s:me.s,n:me.n,hp:me.hp,d:me.days,dead:!!me.dead,rd:!!me.ready,st:m.start,fam:me.fam,id:me.id??=uid(),msg:me.msg,gifts:me.gifts}}).catch(()=>{})}
+function share(m){if(!room||!m.me||performance.now()-sent<100)return;sent=performance.now();const me=m.me;room.presence({pl:{x:Math.round(m.x),y:Math.round(m.y),s:me.s,n:me.n,hp:me.hp,d:me.days,dead:!!me.dead,rd:!!me.ready,st:m.start,fam:me.fam,id:me.id??=uid(),msg:me.msg,gifts:me.gifts,offer:me.offer,deal:me.deal,five:me.five,sc:score({...me,cash:m.cash})}}).catch(()=>{})}
 $('say').onsubmit=e=>{e.preventDefault();say($('msg').value);$('msg').value=''};
 $('talk').onclick=e=>{const b=e.target.closest('[data-say]');if(b)say(b.dataset.say)};
-$('roster').onclick=e=>{const b=e.target.closest('[data-give]');if(b)give(b.dataset.to,b.dataset.give)};
+$('roster').onclick=e=>{const b=e.target.closest('[data-give]');if(!b)return;const{to,give:k}=b.dataset;k==='offer'?offer(to):k==='accept'?accept(to):give(to,k)};
 $('goto').innerHTML=P.map((p,i)=>`<button data-go="${i}" style="border-color:${p.s?R:L}">${p.n}</button>`).join('');
 $('goto').onclick=e=>{const b=e.target.closest('[data-go]');if(b)target={x:P[+b.dataset.go].x,y:255}};
 document.querySelectorAll('[data-hold]').forEach(b=>{const v=b.dataset.hold.split(',').map(Number),on=e=>{e.preventDefault();hold=v;target=null},off=()=>hold=[0,0];
